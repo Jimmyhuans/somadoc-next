@@ -678,18 +678,10 @@ impl<'a> Shaped<'a> {
             return true;
         }
         match self.paragraph.boundaries[end - 1].breakable {
-            Breakability::Allowed | Breakability::Ragged => true,
+            Breakability::Allowed => true,
             Breakability::Forbidden => allow_forbidden,
             Breakability::Forced => false,
         }
-    }
-
-    /// A break that may leave the line short instead of stretching past the
-    /// tolerance. Such a candidate bypasses the length window: the window is
-    /// derived from "the line must fill the measure", which is exactly what a
-    /// ragged break is allowed not to do.
-    fn is_ragged_boundary(&self, end: usize) -> bool {
-        end < self.len() && self.paragraph.boundaries[end - 1].breakable == Breakability::Ragged
     }
 
     fn break_penalty(&self, end: usize) -> i64 {
@@ -986,50 +978,15 @@ impl<'a> Shaped<'a> {
                 let ratio = ratio_milli(deficit, stretch);
                 ratio_value = ratio;
                 if ratio > break_params.tolerance.0 as i64 {
-                    let allowed = (stretch * break_params.tolerance.0 as i64) / 1000;
-                    let hole = (deficit - allowed).max(0);
-                    let em = (Width::EM.0 as i64).max(1);
-                    let next_is_note = self
-                        .paragraph
-                        .atoms
-                        .get(end)
-                        .and_then(|atom| atom.text.chars().next())
-                        .is_some_and(|character| matches!(character, '（' | '('));
-                    // A word may leave at most four ems at the right edge; a
-                    // parenthetical note may take up to half a line, because
-                    // moving a note is worth more than moving a word.
-                    let budget = if next_is_note { target / 2 } else { 4 * em };
-                    if self.is_ragged_boundary(end)
-                        && !config.emergency_stage()
-                        && effective * 2 >= target
-                        && hole <= budget
-                    {
-                        // Keeping a word or note on one line can demand more
-                        // stretch than the tolerance allows. Spend only the
-                        // stretch the tolerance permits and leave the rest
-                        // ragged: a short line is better than letter-spaced
-                        // holes. The boundary's penalty prices the choice.
-                        adjustment = saturating_i32(allowed.min(deficit));
-                        let charge = (hole as i128 * RAGGED_COST_PER_EM as i128 / em as i128)
-                            .min(i64::MAX as i128) as i64;
-                        cost += charge;
-                        badness_value = 0;
-                    } else {
-                        if !allow_emergency {
-                            return None;
-                        }
-                        emergency = true;
-                        cost += costs.emergency.0 as i64;
-                        badness_value =
-                            badness(ratio, costs.badness_scale.0, costs.badness_exponent);
-                        cost += badness_value;
-                        adjustment = saturating_i32(deficit);
+                    if !allow_emergency {
+                        return None;
                     }
-                } else {
-                    badness_value = badness(ratio, costs.badness_scale.0, costs.badness_exponent);
-                    cost += badness_value;
-                    adjustment = saturating_i32(deficit);
+                    emergency = true;
+                    cost += costs.emergency.0 as i64;
                 }
+                badness_value = badness(ratio, costs.badness_scale.0, costs.badness_exponent);
+                cost += badness_value;
+                adjustment = saturating_i32(deficit);
             }
         } else if effective > target {
             let excess = effective - target;
@@ -1267,18 +1224,17 @@ fn optimal(
                 LineEnd::Justified
             };
 
-            let (start_begin, start_end) =
-                if kind == LineEnd::Justified && !shaped.is_ragged_boundary(end) {
-                    if k_min > k_max || local_end < k_min {
-                        (0, 0)
-                    } else {
-                        let max_start = local_end - k_min;
-                        let min_start = local_end.saturating_sub(k_max);
-                        (min_start, max_start + 1)
-                    }
+            let (start_begin, start_end) = if kind == LineEnd::Justified {
+                if k_min > k_max || local_end < k_min {
+                    (0, 0)
                 } else {
-                    (0, local_end)
-                };
+                    let max_start = local_end - k_min;
+                    let min_start = local_end.saturating_sub(k_max);
+                    (min_start, max_start + 1)
+                }
+            } else {
+                (0, local_end)
+            };
 
             let mut candidate: Option<(Cost, u32, usize, LineEval)> = None;
             for local_start in start_begin..start_end {
@@ -1394,18 +1350,17 @@ fn optimal_with_fitness(
                 LineEnd::Justified
             };
 
-            let (start_begin, start_end) =
-                if kind == LineEnd::Justified && !shaped.is_ragged_boundary(end) {
-                    if k_min > k_max || local_end < k_min {
-                        (0, 0)
-                    } else {
-                        let max_start = local_end - k_min;
-                        let min_start = local_end.saturating_sub(k_max);
-                        (min_start, max_start + 1)
-                    }
+            let (start_begin, start_end) = if kind == LineEnd::Justified {
+                if k_min > k_max || local_end < k_min {
+                    (0, 0)
                 } else {
-                    (0, local_end)
-                };
+                    let max_start = local_end - k_min;
+                    let min_start = local_end.saturating_sub(k_max);
+                    (min_start, max_start + 1)
+                }
+            } else {
+                (0, local_end)
+            };
 
             for local_start in start_begin..start_end {
                 let start = segment.start + local_start;
@@ -1534,7 +1489,7 @@ fn greedy(
                 } else {
                     LineEnd::Justified
                 };
-                if kind == LineEnd::Justified && !shaped.is_ragged_boundary(end) {
+                if kind == LineEnd::Justified {
                     let k = local_end - local_start;
                     if k_min > k_max || k < k_min || k > k_max {
                         continue;
@@ -1814,11 +1769,6 @@ fn distribute(total: i64, weights: &[i64]) -> Vec<i32> {
 
     out
 }
-
-/// Charge for leaving the line short when a word or note moves as a unit.
-/// Linear in the remaining ems, so the DP picks the latest (least short)
-/// ragged break instead of treating every large hole as equally cheap.
-const RAGGED_COST_PER_EM: i64 = 10_000;
 
 fn ratio_milli(value: i64, capacity: i64) -> i64 {
     if capacity <= 0 {
