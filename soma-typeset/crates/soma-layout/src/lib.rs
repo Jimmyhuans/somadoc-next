@@ -1951,6 +1951,20 @@ impl Builder<'_> {
                                     } else {
                                         Some(self.metrics.advance(&format!("{marker} "), style))
                                     };
+                                    // `10.` compiles to two atoms (`10`, `.`),
+                                    // while `•` is one; the marker's own text
+                                    // count keeps the content index exact.
+                                    let marker_atoms = if description {
+                                        None
+                                    } else {
+                                        paragraph_from_text(
+                                            &format!("{marker} "),
+                                            ParagraphStyle::default(),
+                                            style,
+                                        )
+                                        .ok()
+                                        .map(|paragraph| paragraph.atoms.len() as u32)
+                                    };
                                     self.suppress_hang = description;
                                     let result = self.paragraph_item_with_hang(
                                         paragraph.meta.id,
@@ -1958,6 +1972,7 @@ impl Builder<'_> {
                                         &inlines,
                                         style,
                                         marker_width,
+                                        marker_atoms,
                                     );
                                     self.suppress_hang = false;
                                     if let Some(item) = result? {
@@ -2761,7 +2776,7 @@ impl Builder<'_> {
         inlines: &[Inline],
         style_id: StyleId,
     ) -> Result<Option<FlowItem>, LayoutError> {
-        self.paragraph_item_with_hang(node, kind, inlines, style_id, None)
+        self.paragraph_item_with_hang(node, kind, inlines, style_id, None, None)
     }
 
     fn paragraph_item_with_hang(
@@ -2771,6 +2786,7 @@ impl Builder<'_> {
         inlines: &[Inline],
         style_id: StyleId,
         hang_override: Option<Width>,
+        marker_atoms: Option<u32>,
     ) -> Result<Option<FlowItem>, LayoutError> {
         let computed = self.computed(style_id);
         // A quote or a list indents the blocks it holds; the blocks declare
@@ -2845,15 +2861,17 @@ impl Builder<'_> {
         // first text run away from the wrap column by a few units. The gap
         // keeps its natural space width; only its adjustability is removed.
         let mut marker_content = None;
-        if hang_override.is_some() {
-            if let Some(index) = paragraph
-                .boundaries
-                .iter()
-                .position(|boundary| boundary.kind == BoundaryKind::Space)
-            {
-                paragraph.boundaries[index].glue.stretch = Width::ZERO;
-                paragraph.boundaries[index].glue.shrink = Width::ZERO;
-                marker_content = Some(index as u32 + 1);
+        if let (Some(_), Some(marker_atoms)) = (hang_override, marker_atoms) {
+            if marker_atoms >= 1 && paragraph.atoms.len() > marker_atoms as usize {
+                // The marker prefix is `marker_atoms` atoms followed by its
+                // separator boundary. The separator may be a zero-width
+                // `Normal` boundary when the first content atom is full-width
+                // punctuation: the source space is correctly absorbed, but
+                // the marker gap still has to be pinned.
+                let separator = marker_atoms as usize - 1;
+                paragraph.boundaries[separator].glue.stretch = Width::ZERO;
+                paragraph.boundaries[separator].glue.shrink = Width::ZERO;
+                marker_content = Some(marker_atoms);
             }
         }
         scale_trim(&mut paragraph, self.metrics, |style| {

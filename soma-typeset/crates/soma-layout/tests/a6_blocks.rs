@@ -1139,3 +1139,45 @@ fn a_quote_indents_the_blocks_it_holds() {
         "and 2em on the right"
     );
 }
+
+#[test]
+fn a_list_item_starting_with_an_opening_quote_keeps_the_marker_gap() {
+    // The space after `•` is absorbed by the full-width opening quote, so the
+    // separator boundary is zero-width `Normal` rather than `Space`. The
+    // marker gap must still be pinned; otherwise the quote is drawn on top of
+    // the bullet (the reported v30 list bug).
+    let doc = document(vec![Block::List(List::new(
+        NodeMeta::synthesized(),
+        false,
+        1,
+        vec![ListItem::new(
+            NodeMeta::synthesized(),
+            vec![paragraph(
+                "“浏览器内运行同一内核”——你实测为真，秒出、无服务端往返、全矢量。这说明 WASM 模块的宣称不是营销话术；",
+            )],
+        )],
+    ))]);
+    let styled = styled(&doc, LISTS);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = &layout.pages[0].blocks[0];
+    let first = &block.lines[0].line;
+    let marker = first.boxes[0];
+    let quote = first.boxes[1];
+
+    assert_eq!(layout.text.atom_text(block.node, quote.atom), "“");
+    assert!(
+        quote.x.0 >= marker.x.0 + marker.advance.0,
+        "quote x {} starts inside marker [{}..{}]",
+        quote.x.0,
+        marker.x.0,
+        marker.x.0 + marker.advance.0
+    );
+    assert_eq!(
+        quote.x.0, 0,
+        "the first content atom sits on the text column"
+    );
+    assert_eq!(
+        quote.x.0, block.lines[1].line.boxes[0].x.0,
+        "the first text column and the wrapped lines agree"
+    );
+}
