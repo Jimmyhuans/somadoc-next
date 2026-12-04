@@ -1990,12 +1990,25 @@ impl Builder<'_> {
                 Block::BlockQuote(node) => {
                     let style = self.style(node.meta.id, fallback);
                     let computed = self.computed(style);
+                    let quote_before = self.before_glue(&computed);
+                    let quote_after = self.after_glue(&computed);
+                    let first = items.len();
                     self.extra_left = self.extra_left.saturating_add(computed.indent_left);
                     self.extra_right = self.extra_right.saturating_add(computed.indent_right);
                     let result = self.flow_into(&node.blocks, style, items, collect_index);
                     self.extra_left = Width(self.extra_left.0 - computed.indent_left.0);
                     self.extra_right = Width(self.extra_right.0 - computed.indent_right.0);
                     result?;
+                    // A quotation is one block, like a list: its own margins
+                    // sit outside the paragraphs it holds, and the larger of
+                    // the two wins. Without this the template's
+                    // `blockQuote` spacing never reached the page and the
+                    // closing paragraph of a quote touched the body text.
+                    if items.len() > first {
+                        items[first].before = items[first].before.outer(quote_before);
+                        let last = items.len() - 1;
+                        items[last].after = items[last].after.outer(quote_after);
+                    }
                 }
                 Block::CodeBlock(node) => {
                     let style = self.style(node.meta.id, fallback);

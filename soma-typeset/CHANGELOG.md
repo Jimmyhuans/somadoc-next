@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased — 2026-11-28
+## Unreleased — 2026-12-05
 
+- The Plex template now states its vertical rhythm in points: H1–H4 step
+  30/24/20/16pt above and 20/12/8/6pt below, and lists, quotations, code
+  panels, tables, figures and display formulas end 14pt above the next
+  paragraph. `BlockQuote` now owns its outer margins in layout, so the
+  template's quote spacing reaches the page instead of being ignored
+  (ADR-0128).
 - The default Plex template no longer declares a contents page; a default
   render starts with the document content, while `book.yaml` and custom
   templates can still opt into `toc:`. H1 is centred (ADR-0127).

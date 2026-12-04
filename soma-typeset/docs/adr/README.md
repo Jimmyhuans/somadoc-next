@@ -146,6 +146,7 @@ only).
 | [0125](0125-dynamic-punctuation-shrink.md) | Punctuation-adjacent boundaries carry a small ordinary-glue shrink reserve; only an overfull justified line spends it, with a minimum ink gap; `modelVersion` 7 / `rulesVersion` 4 | Accepted |
 | [0126](0126-tight-spaces-and-cjk-word-prices.md) | A source space next to a full-width mark is zero-width; common CJK word interiors, short parentheticals and acronym–term spaces get soft break prices; `display_title` falls back to the first heading; Plex H3/H4 and spacing tuned; `rulesVersion` 5 | Accepted |
 | [0127](0127-default-template-no-toc-centred-h1.md) | The default Plex template drops `toc:` and centres H1; book templates keep the contents page; template hash moves, no engine version change | Accepted |
+| [0128](0128-plex-vertical-rhythm.md) | Plex vertical rhythm in `pt`: H1–H4 step 30/24/20/16pt above and 20/12/8/6pt below; display blocks end 14pt above the next paragraph; `BlockQuote` owns outer margins; template hash moves, no engine version change | Accepted |
 
 ## Rules
 

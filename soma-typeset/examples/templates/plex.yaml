@@ -94,14 +94,19 @@ styles:
   # article.cls: \section is \Large\bfseries, \subsection is \large\bfseries,
   # \subsubsection is \normalsize\bfseries. The reference does not force a
   # page break before a section.
+  #
+  # Vertical rhythm: adjacent block margins add (no collapse), so a heading's
+  # `space-before` is what it adds on top of the previous paragraph's 14pt
+  # skip. The levels below therefore step 30/24/20/16pt above and 20/12/8/6pt
+  # below; `pt` keeps the step stable across heading sizes (ADR-0128).
   - selector:
       element: heading
     declarations:
       family: sans
       weight: bold
       line-height: 1.2
-      space-before: 1.5em
-      space-after: 0.8em
+      space-before: 12pt
+      space-after: 6pt
       keep-with-next: true
 
   - selector:
@@ -110,24 +115,24 @@ styles:
     declarations:
       font-size: 14.4pt
       align: center
-      space-before: 1.5em
-      space-after: 1em
+      space-before: 16pt
+      space-after: 20pt
 
   - selector:
       element: heading
       level: 2
     declarations:
       font-size: 12pt
-      space-before: 1.2em
-      space-after: 0.6em
+      space-before: 10pt
+      space-after: 12pt
 
   - selector:
       element: heading
       level: 3
     declarations:
       font-size: 11pt
-      space-before: 1em
-      space-after: 0.5em
+      space-before: 6pt
+      space-after: 8pt
 
   - selector:
       element: heading
@@ -135,8 +140,8 @@ styles:
     declarations:
       font-size: 10.5pt
       slant: italic
-      space-before: 0.8em
-      space-after: 0.4em
+      space-before: 2pt
+      space-after: 6pt
 
   - selector:
       element: strong
@@ -169,6 +174,8 @@ styles:
 
   # The reference renews `quote` as framed + italic. The template model has no
   # border or background, so indentation and italic carry the same signal.
+  # The block's own margins act as the outer margin of its paragraphs: the
+  # last quoted paragraph's 6pt skip does not survive as a 6pt gap below.
   - selector:
       element: blockQuote
     declarations:
@@ -176,24 +183,36 @@ styles:
       indent-right: 1.5em
       first-indent: 0
       slant: italic
-      space-before: 1em
-      space-after: 1em
+      space-before: 0pt
+      space-after: 14pt
 
   - selector:
       element: paragraph
       within: blockQuote
     declarations:
       first-indent: 0
-      space-after: 0.6em
+      space-before: 0pt
+      space-after: 6pt
 
-  # Standard article lists, with pandoc's \tightlist itemsep removed.
+  # Standard article lists, with pandoc's \tightlist itemsep removed. The
+  # 14pt below comes from the list block; the previous paragraph already
+  # supplies 14pt above, so `space-before` is zero rather than doubled.
   - selector:
       element: list
     declarations:
       indent-left: 2em
       first-indent: 0
-      space-before: 0.25em
-      space-after: 0.4em
+      space-before: 0pt
+      space-after: 14pt
+
+  # A nested list is part of its parent item, not a new block: keep it tight
+  # so the outer list still reads as one unit.
+  - selector:
+      element: list
+      within: listItem
+    declarations:
+      space-before: 0pt
+      space-after: 6pt
 
   - selector:
       element: listItem
@@ -223,8 +242,8 @@ styles:
       padding-right: 0.8em
       padding-bottom: 0.5em
       padding-left: 0.8em
-      space-before: 1em
-      space-after: 1em
+      space-before: 0pt
+      space-after: 14pt
 
   # Inline code is the same mono face, muted like the reference's
   # --inline-code-color; it keeps the line height of the body text.
@@ -235,7 +254,8 @@ styles:
       font-size: 8.75pt
       color: "#6e6b5e"
 
-  # \small captions, centred.
+  # \small captions, centred. The figure has no margin of its own, so the
+  # caption owns both the 6pt above it and the 14pt below itself.
   - selector:
       element: figureCaption
     declarations:
@@ -243,8 +263,8 @@ styles:
       line-height: 1.2
       align: center
       first-indent: 0
-      space-before: 0.3em
-      space-after: 1em
+      space-before: 6pt
+      space-after: 14pt
 
   - selector:
       element: tableCaption
@@ -253,17 +273,16 @@ styles:
       line-height: 1.2
       align: center
       first-indent: 0
-      space-before: 1em
-      space-after: 0.3em
+      space-before: 0pt
+      space-after: 6pt
 
   # The reference puts a table on the paragraph rhythm; the skip is 14pt to
-  # match the body paragraph skip. Enough room below the caption lets the top
-  # rule breathe. A proposal table gets a little more air above so it does not
-  # touch the paragraph that introduces it.
+  # match the body paragraph skip. A caption supplies 6pt between itself and
+  # the top rule; a bare table takes the previous paragraph's 14pt instead.
   - selector:
       element: table
     declarations:
-      space-before: 0.8em
+      space-before: 0pt
       space-after: 14pt
 
   # Cells breathe: a 1.5 line height and a small symmetric pad keep a dense
@@ -289,8 +308,8 @@ styles:
       element: mathBlock
     declarations:
       font-size: 12pt
-      space-before: 0.5em
-      space-after: 0.5em
+      space-before: 0pt
+      space-after: 14pt
 
   # Vector diagrams (Mermaid/DOT) are display figures: body-sized labels,
   # centred, with breathing room before and after (ADR-0102).
@@ -299,9 +318,17 @@ styles:
     declarations:
       font-size: 10pt
       line-height: 1.25
-      space-before: 0.8em
-      space-after: 0.8em
+      space-before: 0pt
+      space-after: 14pt
       align: center
+
+  # A rule separates two paragraphs; the 14pt on either side is the body
+  # rhythm, so the hairline never touches the text it divides.
+  - selector:
+      element: thematicBreak
+    declarations:
+      space-before: 0pt
+      space-after: 14pt
 
   - selector:
       element: toc

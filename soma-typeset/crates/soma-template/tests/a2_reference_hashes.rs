@@ -3,7 +3,9 @@
 //! These values pin the shipped reference templates. Update them when a design
 //! change is intentional: template v2 (ADR-0114) finished the Plex design for
 //! proposals, so its hash and length moved with it; ADR-0126 tightened the
-//! Plex paragraph/list rhythm and raised H3/H4.
+//! Plex paragraph/list rhythm and raised H3/H4; ADR-0127 dropped the default
+//! contents page and centred H1; ADR-0128 moved the heading and display-block
+//! rhythm to explicit points.
 
 use soma_template::parse_template;
 
@@ -19,8 +21,8 @@ const BOOK: &str = include_str!(concat!(
 #[test]
 fn reference_templates_keep_their_canonical_hashes() {
     let plex = parse_template(PLEX).expect("plex reference template");
-    assert_eq!(plex.template_hash().0, 3_668_682_179_089_535_917);
-    assert_eq!(plex.canonical_json().len(), 15_294);
+    assert_eq!(plex.template_hash().0, 15_269_447_154_409_887_406);
+    assert_eq!(plex.canonical_json().len(), 15_929);
 
     let book = parse_template(BOOK).expect("book reference template");
     assert_eq!(book.template_hash().0, 17_119_048_038_987_802_348);
