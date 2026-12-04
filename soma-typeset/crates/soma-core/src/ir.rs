@@ -74,6 +74,12 @@ pub enum PunctClass {
 pub enum Breakability {
     Allowed,
     Forbidden,
+    /// Allowed, and the line ending here may fall short of the measure: when
+    /// the glue cannot stretch to the target within tolerance, the line is set
+    /// with its maximum allowed stretch and the remainder stays ragged instead
+    /// of rejecting the break. Used at the start of a short parenthetical that
+    /// should move as one unit.
+    Ragged,
     /// A hard break: the paragraph must be split here. The breaker pre-splits
     /// the paragraph into segments at these boundaries (K5).
     Forced,

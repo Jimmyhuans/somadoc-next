@@ -152,6 +152,12 @@ pub const RULES: &[RuleInfo] = &[
         source: "publisher practice: short parentheticals move as one group",
     },
     RuleInfo {
+        id: "break.ragged_keep",
+        status: RuleStatus::ParamOnly,
+        source:
+            "publisher practice: a word or short note moves whole; the preceding line may be ragged",
+    },
+    RuleInfo {
         id: "break.mixed_term",
         status: RuleStatus::ParamOnly,
         source: "publisher practice: short Latin acronym + CJK term",
@@ -275,13 +281,23 @@ const WORD_BREAK_PENALTY: i32 = 3_000;
 /// the line cannot fit the run any other way (D114).
 const INTRUSIVE_BREAK_PENALTY: i32 = 8_000;
 /// A break inside a common CJK word. It is a soft price, not a forbidden
-/// boundary: a narrow measure may still split a word, but the DP prefers a
-/// word boundary when the choice exists. `250` is twenty-five line costs at the
-/// default `break_penalty` weight.
-const CJK_WORD_BREAK_PENALTY: i32 = 250;
-/// A break inside a short parenthetical group. Long groups keep only the
-/// ordinary rules; a short note should move as one unit.
-const PAREN_GROUP_BREAK_PENALTY: i32 = 200;
+/// boundary: a narrow measure may still split a word. The word-start
+/// `Ragged` boundary is the preferred alternative, so this price only has to
+/// be higher than the largest ragged charge a four-em hole can produce.
+const CJK_WORD_BREAK_PENALTY: i32 = 60_000;
+/// A break immediately before a common word: the line may be set ragged by
+/// one word so the word itself survives. Small enough not to disturb ordinary
+/// breaks, large enough not to be chosen for free.
+const WORD_KEEP_START_PENALTY: i32 = 200;
+/// A break inside a short parenthetical group. The group-start boundary offers
+/// a ragged break instead, so this price only has to make splitting the note
+/// the last resort; it is not a hard rule and still lets an over-long note
+/// wrap inside itself.
+const PAREN_GROUP_BREAK_PENALTY: i32 = 250_000;
+/// A break immediately before a short parenthetical group: the line may be set
+/// ragged if the group would otherwise have to be split. Small enough not to
+/// disturb ordinary breaks, large enough not to be chosen for free.
+const PAREN_GROUP_START_PENALTY: i32 = 200;
 /// Atoms (not characters) in a parenthetical group that is kept together.
 const PAREN_GROUP_MAX_ATOMS: usize = 16;
 /// A break between a short all-caps acronym and the CJK term that follows it
@@ -1118,31 +1134,61 @@ fn is_short_acronym(atom: &Atom) -> bool {
     (2..=6).contains(&count)
 }
 
+fn is_word_internal(atoms: &[Atom], index: usize) -> bool {
+    if index + 1 >= atoms.len() {
+        return false;
+    }
+    if atoms[index].kind != AtomKind::Cjk
+        || atoms[index + 1].kind != AtomKind::Cjk
+        || atoms[index].class != PunctClass::None
+        || atoms[index + 1].class != PunctClass::None
+    {
+        return false;
+    }
+    let Some(left) = atoms[index].text.chars().next() else {
+        return false;
+    };
+    let Some(right) = atoms[index + 1].text.chars().next() else {
+        return false;
+    };
+    let key = ((left as u32) << 16) | right as u32;
+    WORD_BIGRAMS.binary_search(&key).is_ok()
+}
+
+fn is_parenthesis(character: Option<char>) -> bool {
+    matches!(character, Some('（' | '('))
+}
+
 /// Price breaks that fall inside a common CJK word, and keep short
 /// parenthetical groups together. Both are soft penalties: a narrow measure can
 /// still break, but the DP prefers the word/group boundary when it has a
 /// choice.
 fn apply_cjk_word_penalties(atoms: &[Atom], boundaries: &mut [Boundary]) {
-    for index in 0..boundaries.len() {
-        if boundaries[index].breakable != Breakability::Allowed {
+    for (index, boundary) in boundaries.iter_mut().enumerate() {
+        if boundary.breakable != Breakability::Allowed || !is_word_internal(atoms, index) {
             continue;
         }
-        if atoms[index].kind != AtomKind::Cjk
-            || atoms[index + 1].kind != AtomKind::Cjk
-            || atoms[index].class != PunctClass::None
-            || atoms[index + 1].class != PunctClass::None
-        {
+        boundary.penalty = boundary.penalty.max(CJK_WORD_BREAK_PENALTY);
+    }
+
+    // A word may move as one unit: the boundary before a run of word-internal
+    // boundaries may be ragged. The DP only spends that option when the line
+    // cannot stretch within tolerance, and the line must still be at least
+    // half full. A two-character hole is much cheaper than a broken word.
+    let mut index = 0;
+    while index < boundaries.len() {
+        if !is_word_internal(atoms, index) {
+            index += 1;
             continue;
         }
-        let Some(left) = atoms[index].text.chars().next() else {
-            continue;
-        };
-        let Some(right) = atoms[index + 1].text.chars().next() else {
-            continue;
-        };
-        let key = ((left as u32) << 16) | right as u32;
-        if WORD_BIGRAMS.binary_search(&key).is_ok() {
-            boundaries[index].penalty = boundaries[index].penalty.max(CJK_WORD_BREAK_PENALTY);
+        let start = index;
+        while index < boundaries.len() && is_word_internal(atoms, index) {
+            index += 1;
+        }
+        if start > 0 && boundaries[start - 1].breakable == Breakability::Allowed {
+            boundaries[start - 1].breakable = Breakability::Ragged;
+            boundaries[start - 1].penalty =
+                boundaries[start - 1].penalty.max(WORD_KEEP_START_PENALTY);
         }
     }
 
@@ -1159,6 +1205,14 @@ fn apply_cjk_word_penalties(atoms: &[Atom], boundaries: &mut [Boundary]) {
                         if boundary.breakable != Breakability::Forced {
                             boundary.penalty = boundary.penalty.max(PAREN_GROUP_BREAK_PENALTY);
                         }
+                    }
+                    if start > 0
+                        && boundaries[start - 1].breakable == Breakability::Allowed
+                        && is_parenthesis(atoms[start].text.chars().next())
+                    {
+                        boundaries[start - 1].breakable = Breakability::Ragged;
+                        boundaries[start - 1].penalty =
+                            boundaries[start - 1].penalty.max(PAREN_GROUP_START_PENALTY);
                     }
                 }
             }
@@ -1334,7 +1388,7 @@ mod tests {
     fn a_break_after_a_hyphen_keeps_the_mixed_script_gap() {
         let paragraph = compile("foo-中文");
         let boundary = paragraph.boundaries[0];
-        assert_eq!(boundary.breakable, Breakability::Allowed);
+        assert_eq!(boundary.breakable, Breakability::Ragged);
         assert_eq!(boundary.role, BoundaryRole::CjkLatin);
         assert_eq!(boundary.glue.width, CJK_LATIN_GAP);
         assert_eq!(boundary.penalty, WORD_BREAK_PENALTY);
@@ -1485,8 +1539,13 @@ mod tests {
         }
         for index in [1, 3] {
             assert_eq!(
-                paragraph.boundaries[index].penalty, 0,
-                "boundary {index} is a word boundary"
+                paragraph.boundaries[index].breakable,
+                Breakability::Ragged,
+                "boundary {index} may keep the following word whole"
+            );
+            assert_eq!(
+                paragraph.boundaries[index].penalty, WORD_KEEP_START_PENALTY,
+                "boundary {index} prices the short line"
             );
         }
 
@@ -1495,7 +1554,8 @@ mod tests {
         assert_eq!(mixed.boundaries[1].penalty, CJK_WORD_BREAK_PENALTY);
 
         let ordinary = compile("Agent 工程");
-        assert_eq!(ordinary.boundaries[0].penalty, 0);
+        assert_eq!(ordinary.boundaries[0].breakable, Breakability::Ragged);
+        assert_eq!(ordinary.boundaries[0].penalty, WORD_KEEP_START_PENALTY);
 
         let phrase = compile("一句话");
         assert!(

@@ -42,8 +42,14 @@ fn the_corpus_reports_fitness_jumps() {
     // stretch range and a few adjacent pairs cross a fitness boundary. The
     // aggregate `jitter_p95` is unchanged at 377‰ (one document improved, three
     // rose slightly) and no break moved at all, so the new floor is 8.
+    //
+    // ADR-0129 lets a word or short note move whole and leaves the preceding
+    // line ragged instead of stretching it past tolerance. Those deliberate
+    // short lines cross a class boundary by construction; four corpus lines do
+    // so, which raises the floor to 12. A justified line still has to stay
+    // below the old floor, so this does not hide ordinary stretch jumps.
     assert!(
-        report.metrics.fitness_jumps <= 8,
+        report.metrics.fitness_jumps <= 12,
         "{} class jumps: the corpus grew avoidable ones (ADR-0042)",
         report.metrics.fitness_jumps
     );

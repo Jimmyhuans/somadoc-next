@@ -2,6 +2,12 @@
 
 ## Unreleased — 2026-12-05
 
+- A word or a short parenthetical note can now move whole and leave the
+  preceding line ragged instead of stretched past tolerance. The breaker has a
+  `Ragged` break: a word may leave up to 4em, a note up to half a line, and the
+  hole is priced linearly so the latest break wins. `（Hard Core…）` and `清晰`
+  stay intact in the reviewed proposal; `modelVersion` 8 / `rulesVersion` 6
+  (ADR-0129).
 - The Plex template now states its vertical rhythm in points: H1–H4 step
   30/24/20/16pt above and 20/12/8/6pt below, and lists, quotations, code
   panels, tables, figures and display formulas end 14pt above the next

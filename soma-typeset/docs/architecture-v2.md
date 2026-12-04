@@ -406,6 +406,7 @@ DocIR Paragraph + ComputedStyle
 
 - 现有 `soma-rules` 继续负责中文规则；它不知道模板，只接收计算后的 `StyleId` 和度量上下文。
 - 样式切换（`Strong`/`Emphasis`/`Underline`）在 `Atom` 上体现为不同 `StyleId`，词内切换强制 `Forbidden`。
+- 常见词组与短括号注记可整体移到下一行：`Breakability::Ragged` 允许上一行留短（词组 4em、注记半行上限），不进入 emergency（ADR-0129）。
 - 下划线/删除线不是断行属性，进入行内装饰；不影响 K-P。
 - 上下标通过 baseline shift + 字号样式进入 `Metrics`。
 

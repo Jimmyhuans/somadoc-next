@@ -307,7 +307,7 @@ pub struct ParamError {
 - `features.boundary_deviation == false` 时 `costs.boundary_deviation` 必须为 0 或不生效。
 - `features.fitness == false` 时 `costs.fitness` 必须为 0 或不生效。
 - 段落 `first_indent < width`；否则报 `InvalidParagraph`。
-- 段落 `align != Justify` 报 `Unsupported`（不是 `ParamError`）；MVP 不实现 ragged/center/right。
+- 段落 `align != Justify` 报 `Unsupported`（不是 `ParamError`）；MVP 不实现 center/right。行级 `Breakability::Ragged` 是保持词组/注记完整的 fallback，不是段落对齐模式（ADR-0129）。
 - `fallback.allow_forbidden == true` 时必须同时 `fallback.allow_emergency == true`，保证 fallback ladder 有定义。K6 已实现 `Normal → Emergency → ForbiddenRescue`；`allow_overfull` 控制紧急阶段是否接受超宽行。
 - `features.forced_breaks == false` 时 IR 中出现 `Forced` 边界应报错，而不是静默忽略（K5 返回 `BreakError::ForcedBreaksDisabled`）。
 - **规则状态约束：** `RuleStatus::Tbd` 的规则不得产生 `Forbidden` / `Forced`；硬约束必须 `Verified`。该不变量由 `soma-rules` 的执行测试锁定（`hard_break_rules_are_verified`、`tbd_rules_are_never_hard_break_rules`）；`RuleStatus` 不进 `ParamSet`，所以不在 `ParamSet::validate` 里重复检查。
@@ -329,10 +329,10 @@ pub struct ParamError {
 
 ```json
 {
-  "modelVersion": 7,
+  "modelVersion": 8,
   "preset": "default-v1",
   "metricsVersion": 2,
-  "rulesVersion": 5,
+  "rulesVersion": 6,
   "paramHash": "9f2c..."
 }
 ```
