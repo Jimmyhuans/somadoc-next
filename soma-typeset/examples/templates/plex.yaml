@@ -1,7 +1,8 @@
 # A page design transcribed from the pandoc template
 # ~/.local/share/pandoc/templates/soma.latex, then finished for proposals:
-# tables breathe a little more, the contents page and cover have a deliberate
-# top, and the colophon is a quiet centred block.
+# tables breathe a little more, the cover has a deliberate title block, and the
+# colophon is a quiet centred block. The default web build has no contents page;
+# a document that wants one supplies a `toc:` section in its template.
 #
 # The reference is an article-class A4 page: one-inch margins, IBM Plex Sans SC
 # for text and Latin alike, \linespread{1.2} on a 12pt baseline, no first-line
@@ -26,10 +27,6 @@ page:
 
 cover:
   master: cover
-
-toc:
-  depth: 2
-  title: 目录
 
 index:
   title: 索引
@@ -112,6 +109,7 @@ styles:
       level: 1
     declarations:
       font-size: 14.4pt
+      align: center
       space-before: 1.5em
       space-after: 1em
 

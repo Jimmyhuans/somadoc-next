@@ -659,7 +659,10 @@ fn plex_reference_template_matches_the_pandoc_design() {
     assert_eq!(template.page.margin_bottom, expected_margin);
     assert_eq!(template.page.folio.as_deref(), Some("{page}"));
     assert!(template.cover.is_some());
-    assert_eq!(template.toc.as_ref().map(|toc| toc.depth), Some(2));
+    assert!(
+        template.toc.is_none(),
+        "the default web template has no contents page"
+    );
     assert_eq!(
         template.index.as_ref().map(|index| index.sort),
         Some(soma_template::IndexSort::Pinyin)
@@ -717,6 +720,10 @@ fn plex_reference_template_matches_the_pandoc_design() {
             Rational::new(72, 5).expect("14.4pt"),
             Unit::Pt
         )))
+    );
+    assert_eq!(
+        declaration("heading", Some(1), Property::Align),
+        Some(&PropertyValue::Align(soma_core::Align::Center))
     );
 
     let header_rule = Rational::new(6, 10).expect("0.6pt");

@@ -2,6 +2,9 @@
 
 ## Unreleased — 2026-11-28
 
+- The default Plex template no longer declares a contents page; a default
+  render starts with the document content, while `book.yaml` and custom
+  templates can still opt into `toc:`. H1 is centred (ADR-0127).
 - A source space next to a full-width punctuation mark is now zero-width (the
   break opportunity stays); a full-width mark also suppresses the automatic
   CJK/Latin gap, so `。 HCIP` and `； Action` no longer render a visible hole

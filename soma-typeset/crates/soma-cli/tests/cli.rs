@@ -153,8 +153,8 @@ fn the_default_template_is_plex() {
 
     assert!(ok, "stderr: {stderr}");
     // The Plex reference: A4 with 25.4 mm margins. The content box is
-    // 159.2 mm = 451.3 pt; the template asks for a TOC, which moves the body
-    // to page 2.
+    // 159.2 mm = 451.3 pt; the default template has no TOC, so the body starts
+    // on page 1.
     assert!(
         stdout.contains(
             "\"page\":{\"width\":243824,\"height\":344838,\"marginTop\":29491,\"marginBottom\":29491,\"marginLeft\":29491,\"marginRight\":29491}"
@@ -163,15 +163,15 @@ fn the_default_template_is_plex() {
     );
     // `numbering: headings: none` keeps the heading text bare.
     assert!(
-        stdout.contains("\"outline\":[{\"level\":1,\"text\":\"标题\",\"page\":2"),
+        stdout.contains("\"outline\":[{\"level\":1,\"text\":\"标题\",\"page\":1"),
         "outline: {stdout}"
     );
-    assert!(stdout.contains("\"toc\":{\"passes\":3"), "toc: {stdout}");
+    assert!(stdout.contains("\"toc\":null"), "toc: {stdout}");
     assert!(
         stdout.contains("\"footer\":[{\"node\":"),
         "footer: {stdout}"
     );
-    assert!(stdout.contains("\"printed\":\"2\""));
+    assert!(stdout.contains("\"printed\":\"1\""));
 }
 
 #[test]
@@ -219,10 +219,7 @@ fn a_document_without_headings_gets_no_empty_contents_page() {
 
     assert!(ok, "stderr: {stderr}");
     assert!(stdout.contains("\"pageCount\":1"), "{stdout}");
-    assert!(
-        stdout.contains("\"toc\":{\"passes\":1,\"stable\":true,\"entries\":0"),
-        "{stdout}"
-    );
+    assert!(stdout.contains("\"toc\":null"), "{stdout}");
 }
 
 #[test]
