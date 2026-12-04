@@ -121,6 +121,7 @@ The following files are new for this workspace:
 - `crates/soma-doc/src/text.rs`
 - `crates/soma-doc/src/lib.rs`
 - `crates/soma-rules/src/lib.rs`
+- `crates/soma-rules/src/cjk_word_bigrams.rs`
 - `crates/soma-metrics/src/lib.rs`
 - `crates/soma-layout/src/lib.rs`
 - `crates/soma-layout/src/metrics.rs`
@@ -147,6 +148,17 @@ existing typesetting-engine source was copied. Chinese punctuation and
 line-start/line-end rules are a deliberately small first-pass table and will be
 replaced by a versioned rule set with cited sources.
 
+## CJK word bigrams
+
+`crates/soma-rules/src/cjk_word_bigrams.rs` stores sorted packed character
+pairs derived from the jieba dictionary distributed with OpenCC
+(`/usr/share/opencc/jieba_dict/jieba.dict.utf8`): words of 2–4 Han characters
+with frequency >= 500, plus the lexical seeds `一句话` and `决定权`. The source
+word list is **not** shipped; only the pair table is. Jieba is distributed under
+the MIT licence; OpenCC is Apache-2.0. The table is a word-likeness signal, not
+an authoritative segmentation dictionary, and its break prices are
+`ParamOnly`.
+
 ## Rule source ledger (current)
 
 The executable inventory is `soma_rules::RULES`
@@ -156,7 +168,7 @@ The executable inventory is `soma_rules::RULES`
 |---|---:|---|
 | `Verified` | 8 | segmentation, decimal runs, hard-break IR contract, punctuation hard rules |
 | `Tbd` | 0 | no rule is currently provisional |
-| `ParamOnly` | 7 | CJK/Latin/space gaps, trim caps, adjacent-punctuation compression |
+| `ParamOnly` | 11 | CJK/Latin/space gaps, trim caps, adjacent-punctuation compression, word/parenthetical/mixed-term break prices |
 
 **Known debt:** the punctuation hard rules are now `Verified` against
 GB/T 15834-2011 via W3C clreq §6.1.1 (basic, no-line-start / no-line-end

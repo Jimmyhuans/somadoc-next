@@ -176,6 +176,27 @@ impl Document {
         })
     }
 
+    /// A title for output metadata: the declared title, or the first heading.
+    /// A PDF without a title dictionary entry is harder to identify in a
+    /// library even when every page is correct; the first heading is the
+    /// closest semantic fallback for a source that has no front-matter title.
+    pub fn display_title(&self) -> Option<String> {
+        if let Some(title) = self.title_text().filter(|title| !title.trim().is_empty()) {
+            return Some(title);
+        }
+        for block in &self.blocks {
+            if let Block::Heading(heading) = block {
+                let mut out = String::new();
+                text::write_inlines(&mut out, &heading.inlines);
+                let title = out.trim_end();
+                if !title.is_empty() {
+                    return Some(String::from(title));
+                }
+            }
+        }
+        None
+    }
+
     /// Visit every node header in the same order as [`Self::renumber`].
     pub(crate) fn for_each_meta(&self, f: &mut impl FnMut(&NodeMeta)) {
         if let Some(title) = &self.meta.title {

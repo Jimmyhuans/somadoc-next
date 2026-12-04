@@ -14,10 +14,14 @@
 
 extern crate alloc;
 
+mod cjk_word_bigrams;
+
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use alloc::sync::Arc;
+
+use cjk_word_bigrams::WORD_BIGRAMS;
 
 use soma_core::{
     Align, Atom, AtomKind, Boundary, BoundaryKind, BoundaryRole, Breakability, Decorations, Glue,
@@ -138,6 +142,21 @@ pub const RULES: &[RuleInfo] = &[
         source: "clreq line adjustment; emergency punctuation shrink, ratio Tbd",
     },
     RuleInfo {
+        id: "break.cjk_word",
+        status: RuleStatus::ParamOnly,
+        source: "jieba/OpenCC common-word bigrams; publisher practice, ratio Tbd",
+    },
+    RuleInfo {
+        id: "break.paren_group",
+        status: RuleStatus::ParamOnly,
+        source: "publisher practice: short parentheticals move as one group",
+    },
+    RuleInfo {
+        id: "break.mixed_term",
+        status: RuleStatus::ParamOnly,
+        source: "publisher practice: short Latin acronym + CJK term",
+    },
+    RuleInfo {
         id: "hard_break.forced",
         status: RuleStatus::Verified,
         source: "author intent via Breakability::Forced",
@@ -255,6 +274,20 @@ const WORD_BREAK_PENALTY: i32 = 3_000;
 /// the break is priced far above a separator break, so it only happens when
 /// the line cannot fit the run any other way (D114).
 const INTRUSIVE_BREAK_PENALTY: i32 = 8_000;
+/// A break inside a common CJK word. It is a soft price, not a forbidden
+/// boundary: a narrow measure may still split a word, but the DP prefers a
+/// word boundary when the choice exists. `250` is twenty-five line costs at the
+/// default `break_penalty` weight.
+const CJK_WORD_BREAK_PENALTY: i32 = 250;
+/// A break inside a short parenthetical group. Long groups keep only the
+/// ordinary rules; a short note should move as one unit.
+const PAREN_GROUP_BREAK_PENALTY: i32 = 200;
+/// Atoms (not characters) in a parenthetical group that is kept together.
+const PAREN_GROUP_MAX_ATOMS: usize = 16;
+/// A break between a short all-caps acronym and the CJK term that follows it
+/// (`AI 系统`, `HTTP 请求`). The space is a break opportunity, but the term is
+/// more readable whole.
+const MIXED_TERM_BREAK_PENALTY: i32 = 300;
 /// A code segment longer than this many characters is split per character.
 /// Shorter segments stay one atom: a normal code word must not litter the
 /// paragraph with price-only break points.
@@ -785,10 +818,11 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn finish(self, style: ParagraphStyle) -> Result<Paragraph, RuleError> {
+    fn finish(mut self, style: ParagraphStyle) -> Result<Paragraph, RuleError> {
         if self.atoms.is_empty() {
             return Err(RuleError::EmptyText);
         }
+        apply_cjk_word_penalties(&self.atoms, &mut self.boundaries);
         Ok(Paragraph {
             style,
             atoms: self.atoms,
@@ -971,8 +1005,11 @@ fn normal_boundary(previous: &Atom, next: &Atom) -> Boundary {
 
     // A forbidden boundary is still internal when the line does not break
     // there. Do not add a CJK/Latin gap before a comma or after an opening
-    // bracket; the punctuation's own side bearing is enough.
-    let glue = if forbidden {
+    // bracket; the punctuation's own side bearing is enough. The same holds
+    // for any full-width mark: an automatic CJK/Latin gap after `。` or `，`
+    // would reintroduce the source-space hole this rule removes.
+    let punct_edge = is_full_width_punct_atom(previous) || is_full_width_punct_atom(next);
+    let glue = if forbidden || punct_edge {
         Glue::default()
     } else if is_cjk_kind(previous.kind) && is_cjk_kind(next.kind) {
         Glue {
@@ -1000,6 +1037,7 @@ fn normal_boundary(previous: &Atom, next: &Atom) -> Boundary {
         },
         kind: BoundaryKind::Normal,
         role: if !forbidden
+            && !punct_edge
             && ((is_cjk_kind(previous.kind) && is_word_like(next.kind))
                 || (is_word_like(previous.kind) && is_cjk_kind(next.kind)))
         {
@@ -1019,6 +1057,31 @@ fn space_boundary(previous: &Atom, next: &Atom) -> Boundary {
         || next.class == PunctClass::Middle
         || next.class == PunctClass::Dash;
 
+    // A source space next to a full-width mark is redundant: the mark already
+    // carries its side bearing. Return a zero-width normal boundary so the
+    // space disappears but the break opportunity stays. `BoundaryKind::Space`
+    // would always measure `metrics.space_width`, so it cannot be used here.
+    if is_full_width_punct_atom(previous) || is_full_width_punct_atom(next) {
+        return Boundary {
+            breakable: if forbidden {
+                Breakability::Forbidden
+            } else {
+                Breakability::Allowed
+            },
+            kind: BoundaryKind::Normal,
+            role: BoundaryRole::Plain,
+            glue: Glue::default(),
+            penalty: 0,
+            pair_squeeze: Width::ZERO,
+        };
+    }
+
+    let penalty = if is_short_acronym(previous) && next.kind == AtomKind::Cjk {
+        MIXED_TERM_BREAK_PENALTY
+    } else {
+        0
+    };
+
     Boundary {
         breakable: if forbidden {
             Breakability::Forbidden
@@ -1032,8 +1095,75 @@ fn space_boundary(previous: &Atom, next: &Atom) -> Boundary {
             stretch: SPACE_STRETCH,
             shrink: SPACE_SHRINK,
         },
-        penalty: 0,
+        penalty,
         pair_squeeze: Width::ZERO,
+    }
+}
+
+fn is_full_width_punct_atom(atom: &Atom) -> bool {
+    atom.class != PunctClass::None && atom.text.chars().next().is_some_and(is_full_width_punct)
+}
+
+fn is_short_acronym(atom: &Atom) -> bool {
+    if atom.kind != AtomKind::LatinRun {
+        return false;
+    }
+    let mut count = 0;
+    for character in atom.text.chars() {
+        if !(character.is_ascii_uppercase() || character.is_ascii_digit()) {
+            return false;
+        }
+        count += 1;
+    }
+    (2..=6).contains(&count)
+}
+
+/// Price breaks that fall inside a common CJK word, and keep short
+/// parenthetical groups together. Both are soft penalties: a narrow measure can
+/// still break, but the DP prefers the word/group boundary when it has a
+/// choice.
+fn apply_cjk_word_penalties(atoms: &[Atom], boundaries: &mut [Boundary]) {
+    for index in 0..boundaries.len() {
+        if boundaries[index].breakable != Breakability::Allowed {
+            continue;
+        }
+        if atoms[index].kind != AtomKind::Cjk
+            || atoms[index + 1].kind != AtomKind::Cjk
+            || atoms[index].class != PunctClass::None
+            || atoms[index + 1].class != PunctClass::None
+        {
+            continue;
+        }
+        let Some(left) = atoms[index].text.chars().next() else {
+            continue;
+        };
+        let Some(right) = atoms[index + 1].text.chars().next() else {
+            continue;
+        };
+        let key = ((left as u32) << 16) | right as u32;
+        if WORD_BIGRAMS.binary_search(&key).is_ok() {
+            boundaries[index].penalty = boundaries[index].penalty.max(CJK_WORD_BREAK_PENALTY);
+        }
+    }
+
+    let mut open: Vec<usize> = Vec::new();
+    for (index, atom) in atoms.iter().enumerate() {
+        match atom.class {
+            PunctClass::Open => open.push(index),
+            PunctClass::Close => {
+                let Some(start) = open.pop() else {
+                    continue;
+                };
+                if index - start < PAREN_GROUP_MAX_ATOMS {
+                    for boundary in &mut boundaries[start..index] {
+                        if boundary.breakable != Breakability::Forced {
+                            boundary.penalty = boundary.penalty.max(PAREN_GROUP_BREAK_PENALTY);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -1301,6 +1431,96 @@ mod tests {
         assert_eq!(
             paragraph_from_lines(&["甲", ""], justified_style(Width::from_em(10)), StyleId(0)),
             Err(RuleError::EmptyText)
+        );
+    }
+
+    #[test]
+    fn full_width_punctuation_absorbs_a_following_space() {
+        let paragraph = compile("。 HCIP");
+
+        assert_eq!(paragraph.atoms.len(), 2);
+        assert_eq!(paragraph.boundaries[0].kind, BoundaryKind::Normal);
+        assert_eq!(paragraph.boundaries[0].glue.width, Width::ZERO);
+        assert_eq!(paragraph.boundaries[0].breakable, Breakability::Allowed);
+    }
+
+    #[test]
+    fn half_width_punctuation_keeps_its_space() {
+        let paragraph = compile("a, b");
+
+        let after_comma = &paragraph.boundaries[1];
+        assert_eq!(after_comma.kind, BoundaryKind::Space);
+        assert_eq!(after_comma.breakable, Breakability::Allowed);
+    }
+
+    #[test]
+    fn full_width_punctuation_absorbs_a_preceding_space() {
+        let paragraph = compile("AI ，");
+
+        let boundary = &paragraph.boundaries[0];
+        assert_eq!(boundary.kind, BoundaryKind::Normal);
+        assert_eq!(boundary.glue.width, Width::ZERO);
+        assert_eq!(boundary.breakable, Breakability::Forbidden);
+    }
+
+    #[test]
+    fn full_width_punctuation_adds_no_automatic_latin_gap() {
+        let paragraph = compile("。HCIP");
+        assert_eq!(paragraph.boundaries[0].glue.width, Width::ZERO);
+        assert_eq!(paragraph.boundaries[0].role, BoundaryRole::Plain);
+
+        let before = compile("HCIP。");
+        assert_eq!(before.boundaries[0].glue.width, Width::ZERO);
+    }
+
+    #[test]
+    fn cjk_word_internal_boundaries_are_priced() {
+        let paragraph = compile("最终清晰系统");
+
+        for index in [0, 2, 4] {
+            assert_eq!(
+                paragraph.boundaries[index].penalty, CJK_WORD_BREAK_PENALTY,
+                "boundary {index} is inside a common word"
+            );
+        }
+        for index in [1, 3] {
+            assert_eq!(
+                paragraph.boundaries[index].penalty, 0,
+                "boundary {index} is a word boundary"
+            );
+        }
+
+        let mixed = compile("AI 系统");
+        assert_eq!(mixed.boundaries[0].penalty, MIXED_TERM_BREAK_PENALTY);
+        assert_eq!(mixed.boundaries[1].penalty, CJK_WORD_BREAK_PENALTY);
+
+        let ordinary = compile("Agent 工程");
+        assert_eq!(ordinary.boundaries[0].penalty, 0);
+
+        let phrase = compile("一句话");
+        assert!(
+            phrase
+                .boundaries
+                .iter()
+                .all(|boundary| boundary.penalty == CJK_WORD_BREAK_PENALTY),
+            "the lexical seed keeps the reported phrase together"
+        );
+    }
+
+    #[test]
+    fn short_parenthetical_groups_are_priced() {
+        let paragraph = compile("（示例）");
+        assert!(
+            paragraph.boundaries[1].penalty >= PAREN_GROUP_BREAK_PENALTY,
+            "the interior boundary of a short note is priced"
+        );
+
+        let long = compile("（Hard Core Isolation Principle, HCIP）");
+        assert!(
+            long.boundaries
+                .iter()
+                .any(|boundary| boundary.penalty >= PAREN_GROUP_BREAK_PENALTY),
+            "the English note is kept together when possible"
         );
     }
 

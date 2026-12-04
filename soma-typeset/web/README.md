@@ -251,7 +251,7 @@ bash scripts/web.sh
 |---|---|---|
 | W1 | `WebAssembly.Module.imports().length == 0` | 0 |
 | W2 | gzip ≤ 40 KB | 32.7 KB |
-| W3 | 与 native 断点逐项一致（`web/parity.txt`） | 34 atoms，6 行 |
+| W3 | 与 native 断点逐项一致（`web/parity.txt`） | 34 atoms，7 行 |
 | W4 | 1800 atoms ≤ 25 ms、180 atoms ≤ 5 ms | 7.2 ms / 0.18 ms |
 | W5 | 连续 50 次 break 内存不增长 | 1638400 → 1638400 |
 | W6 | 窄栏能降级到 greedy | 4.2 ms → 1.8 ms |

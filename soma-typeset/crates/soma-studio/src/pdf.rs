@@ -90,7 +90,7 @@ pub fn render_pdf(
             Some(names.join(", "))
         }
     };
-    let title = build.document.title_text();
+    let title = build.document.display_title();
     let metadata = PdfMetadata {
         title: title.as_deref(),
         author: author.as_deref(),

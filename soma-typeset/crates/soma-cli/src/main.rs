@@ -292,7 +292,7 @@ fn render_one(options: &Options, label: Option<&str>) -> Result<(), String> {
         Format::Pdf => {
             let needs_math = pages_have_math(&pages);
             let faces = load_pdf_fonts(options, &metrics, needs_math)?;
-            let title = document.title_text();
+            let title = document.display_title();
             let author = {
                 let names: Vec<&str> = document
                     .meta

@@ -386,5 +386,7 @@ fn svg_bytes_are_a_visual_regression_lock() {
 /// (ADR-0109).
 /// 2026-11-28: punctuation pair gaps are measured and punctuation-adjacent
 /// boundaries carry a dynamic shrink reserve; the fixture's boxes move when a
-/// line spends it (ADR-0124/0125).
-const GOLDEN_SVG_HASH: u64 = 7361102556664643390;
+/// line spends it (ADR-0124/0125). A full-width mark also suppresses the
+/// automatic CJK/Latin gap, and CJK word/parenthetical prices move the breaks
+/// (ADR-0126).
+const GOLDEN_SVG_HASH: u64 = 14362413707375919573;

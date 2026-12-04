@@ -3,7 +3,7 @@
 mod common;
 
 use common::{maximal_document, text};
-use soma_doc::block::{CodeBlock, Paragraph};
+use soma_doc::block::{CodeBlock, Heading, Paragraph};
 use soma_doc::inline::{FootnoteRef, Image, Ruby};
 use soma_doc::meta::{DocumentMeta, ImageRef};
 use soma_doc::node::NodeMeta;
@@ -153,6 +153,20 @@ fn title_text_is_projected() {
     document.renumber();
 
     assert_eq!(document.title_text().as_deref(), Some("标题"));
+}
+
+#[test]
+fn display_title_falls_back_to_the_first_heading() {
+    let mut document = Document::new(DocumentMeta::new());
+    document.blocks = vec![Block::Heading(Heading::new(
+        NodeMeta::synthesized(),
+        1,
+        vec![text("首个标题")],
+    ))];
+    document.renumber();
+
+    assert_eq!(document.title_text(), None);
+    assert_eq!(document.display_title().as_deref(), Some("首个标题"));
 }
 
 #[test]

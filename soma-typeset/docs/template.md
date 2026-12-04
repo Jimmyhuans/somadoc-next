@@ -370,7 +370,7 @@ pub struct StyledDoc {
 ## 11. 参考设计：`examples/templates/plex.yaml`
 
 这份模板把 pandoc 的 `soma.latex` 页面设计搬成纯 YAML：A4、1in 页边距、
-IBM Plex Sans SC 正文 10pt / 1.44 行高、零首行缩进 + 20pt 段距、LaTeX article
+IBM Plex Sans SC 正文 10pt / 1.44 行高、零首行缩进 + 14pt 段距、LaTeX article
 的标题尺寸、斜体引文、booktabs 三线表、拼音索引，以及 Rust book 的代码块
 面板与 mdBook Rust 语法配色。它也是 CLI 的**内置默认模板**（ADR-0088）；
 旧默认已归档为 `examples/templates/latex-article.yaml`。
@@ -378,7 +378,9 @@ IBM Plex Sans SC 正文 10pt / 1.44 行高、零首行缩进 + 20pt 段距、LaT
 模板版本 2 面向提案文档做了一轮收尾：单元格 1.5 行高 + 0.12em 上下留白、
 表前 0.8em；目录标题 18pt 并下移 16mm、条目行高 1.9；封面标题 26pt、
 副标题与日期用静音色，版权块是居中发丝线 + 居中 8pt 小字。正文、标题与
-列表仍保持 pandoc 参考的尺寸与间距。列表项的悬挂宽度由 marker 的实测
+列表仍保持 pandoc 参考的结构，但按中文阅读节奏做了两处收紧：H3 11pt、
+H4 10.5pt（不再与正文同为 10pt），段距 14pt，列表前 0.25em、后 0.4em。
+列表项的悬挂宽度由 marker 的实测
 advance 决定（`• ` 与 `10. ` 不同宽），`first-indent: -1.2em` 只声明悬挂
 意图，不再决定文字列的位置（ADR-0123）。
 

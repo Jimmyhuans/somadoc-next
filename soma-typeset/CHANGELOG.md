@@ -2,6 +2,15 @@
 
 ## Unreleased — 2026-11-28
 
+- A source space next to a full-width punctuation mark is now zero-width (the
+  break opportunity stays); a full-width mark also suppresses the automatic
+  CJK/Latin gap, so `。 HCIP` and `； Action` no longer render a visible hole
+  (ADR-0126).
+- CJK breaks now carry a soft word price from a compact common-word bigram
+  table: breaks inside `最终`, `清晰`, `系统`, `检索策略` and `一句话` cost more than
+  word boundaries. Short parenthetical groups and `AI 系统`-style acronym terms
+  get their own prices. Plex H3/H4 and paragraph/list rhythm are tightened, and
+  PDF `/Title` falls back to the first heading.
 - Punctuation-adjacent boundaries now carry a small ordinary-glue shrink
   reserve. Only an overfull justified line spends it, so a punctuation-dense
   line can close its empty bearings instead of going overfull or emergency;

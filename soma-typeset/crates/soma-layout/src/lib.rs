@@ -5532,8 +5532,8 @@ mod unit {
         );
         assert_eq!(
             paragraph.boundaries[1].glue.shrink,
-            Width::from_em_frac(1, 8) + Width::from_em_frac(1, 32),
-            "the CJK gap before the bracket keeps its own shrink and gains the reserve"
+            Width::from_em_frac(1, 8),
+            "punctuation suppresses the automatic CJK gap, so only the reserve is left"
         );
 
         let mut dashes = paragraph_from_text("……", style, StyleId(0)).expect("paragraph");

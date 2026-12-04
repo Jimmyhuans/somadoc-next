@@ -699,11 +699,11 @@ fn plex_reference_template_matches_the_pandoc_design() {
         declaration("paragraph", None, Property::FirstIndent),
         Some(&PropertyValue::Length(soma_template::LengthSpec::zero()))
     );
-    let twenty_points = Rational::new(20, 1).expect("20pt");
+    let fourteen_points = Rational::new(14, 1).expect("14pt");
     assert_eq!(
         declaration("paragraph", None, Property::SpaceAfter),
         Some(&PropertyValue::Length(soma_template::LengthSpec::new(
-            twenty_points,
+            fourteen_points,
             Unit::Pt
         )))
     );

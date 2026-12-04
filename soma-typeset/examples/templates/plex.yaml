@@ -5,7 +5,7 @@
 #
 # The reference is an article-class A4 page: one-inch margins, IBM Plex Sans SC
 # for text and Latin alike, \linespread{1.2} on a 12pt baseline, no first-line
-# indent, and a 20pt gap between paragraphs. Headings keep LaTeX's article
+# indent, and a 14pt gap between paragraphs. Headings keep LaTeX's article
 # sizes, quotations are italic (the reference also draws a frame, which the
 # template model cannot express), and tables use booktabs' three rules.
 #
@@ -84,13 +84,15 @@ styles:
       align: justify
       family: sans
 
-  # \parindent 0em and \setlength{\parskip}{20pt}.
+  # \parindent 0em and a reduced paragraph skip. The pandoc reference uses
+  # \parskip=20pt; 14pt keeps the airy reference rhythm without making a
+  # short Chinese paragraph look like a section break.
   - selector:
       element: paragraph
     declarations:
       first-indent: 0
       space-before: 0
-      space-after: 20pt
+      space-after: 14pt
 
   # article.cls: \section is \Large\bfseries, \subsection is \large\bfseries,
   # \subsubsection is \normalsize\bfseries. The reference does not force a
@@ -125,7 +127,7 @@ styles:
       element: heading
       level: 3
     declarations:
-      font-size: 10pt
+      font-size: 11pt
       space-before: 1em
       space-after: 0.5em
 
@@ -133,7 +135,7 @@ styles:
       element: heading
       level: 4
     declarations:
-      font-size: 10pt
+      font-size: 10.5pt
       slant: italic
       space-before: 0.8em
       space-after: 0.4em
@@ -192,8 +194,8 @@ styles:
     declarations:
       indent-left: 2em
       first-indent: 0
-      space-before: 0.6em
-      space-after: 0.6em
+      space-before: 0.25em
+      space-after: 0.4em
 
   - selector:
       element: listItem
@@ -256,15 +258,15 @@ styles:
       space-before: 1em
       space-after: 0.3em
 
-  # The reference puts a table on the paragraph rhythm: 20pt above the
-  # following text (\parskip), and enough room below the caption to let the
-  # top rule breathe. A proposal table gets a little more air above so it does
-  # not touch the paragraph that introduces it.
+  # The reference puts a table on the paragraph rhythm; the skip is 14pt to
+  # match the body paragraph skip. Enough room below the caption lets the top
+  # rule breathe. A proposal table gets a little more air above so it does not
+  # touch the paragraph that introduces it.
   - selector:
       element: table
     declarations:
       space-before: 0.8em
-      space-after: 20pt
+      space-after: 14pt
 
   # Cells breathe: a 1.5 line height and a small symmetric pad keep a dense
   # capability matrix readable without changing the table's width.
