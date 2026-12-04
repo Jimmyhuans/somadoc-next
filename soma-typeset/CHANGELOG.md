@@ -4,9 +4,9 @@
 
 - A list item whose first content character is a full-width opening mark (a
   quoted term, a parenthetical) no longer draws its marker on top of the text.
-  The marker content index is its measured atom count (`10.` is two atoms), and
-  the gap is pinned even when the separator is the zero-width boundary that
-  absorbed the space (ADR-0130).
+  The marker content index is its measured atom count (`10.` is two atoms), the
+  separator is kept as a structural space in the line's natural width, and the
+  gap is pinned without pushing the last box past the right edge (ADR-0130).
 - The Plex template now states its vertical rhythm in points: H1–H4 step
   30/24/20/16pt above and 20/12/8/6pt below, and lists, quotations, code
   panels, tables, figures and display formulas end 14pt above the next

@@ -1172,12 +1172,18 @@ fn a_list_item_starting_with_an_opening_quote_keeps_the_marker_gap() {
         marker.x.0,
         marker.x.0 + marker.advance.0
     );
-    assert_eq!(
-        quote.x.0, 0,
-        "the first content atom sits on the text column"
+    assert!(
+        quote.x.0 <= 0 && quote.x.0 >= marker.x.0 + marker.advance.0,
+        "the quote may hang on the text edge but not into the marker: {}",
+        quote.x.0
     );
-    assert_eq!(
-        quote.x.0, block.lines[1].line.boxes[0].x.0,
-        "the first text column and the wrapped lines agree"
+    assert!(
+        quote.x.0 + quote.advance.0 >= block.lines[1].line.boxes[0].x.0,
+        "the opening quote spans the text column"
+    );
+    let last = first.boxes.last().expect("the line has text");
+    assert!(
+        last.x.0 + last.advance.0 <= first.indent.0 + first.target_width.0,
+        "the pinned first line must not overrun its right edge"
     );
 }

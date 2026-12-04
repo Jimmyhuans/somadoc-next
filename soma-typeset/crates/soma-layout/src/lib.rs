@@ -2861,6 +2861,7 @@ impl Builder<'_> {
         // first text run away from the wrap column by a few units. The gap
         // keeps its natural space width; only its adjustability is removed.
         let mut marker_content = None;
+        let mut absorbed_marker = false;
         if let (Some(_), Some(marker_atoms)) = (hang_override, marker_atoms) {
             if marker_atoms >= 1 && paragraph.atoms.len() > marker_atoms as usize {
                 // The marker prefix is `marker_atoms` atoms followed by its
@@ -2869,6 +2870,14 @@ impl Builder<'_> {
                 // punctuation: the source space is correctly absorbed, but
                 // the marker gap still has to be pinned.
                 let separator = marker_atoms as usize - 1;
+                let absorbed = paragraph.boundaries[separator].kind == BoundaryKind::Normal;
+                // The marker gap is a structural space, not a source space
+                // next to a full-width mark: it must count in the line's
+                // natural width even when ADR-0126 absorbed the source space.
+                // Without this the pin adds the gap after breaking and the
+                // line's last box overruns the measure by the same amount.
+                paragraph.boundaries[separator].kind = BoundaryKind::Space;
+                absorbed_marker = absorbed;
                 paragraph.boundaries[separator].glue.stretch = Width::ZERO;
                 paragraph.boundaries[separator].glue.shrink = Width::ZERO;
                 marker_content = Some(marker_atoms);
@@ -2880,6 +2889,14 @@ impl Builder<'_> {
         apply_punctuation_spacing(&mut paragraph, self.metrics, |style| {
             self.computed(style).font_size.0
         });
+        if absorbed_marker {
+            // A hanging marker is a column, not text. Trimming its left
+            // bearing would shorten the line's effective width while the
+            // boxes stay put; the first text column would then overrun the
+            // right edge by the trim. Zero it after the glyph-ink pass so the
+            // trim cannot be reintroduced.
+            paragraph.atoms[0].compress_left = Width::ZERO;
+        }
 
         let object_metrics = math::ObjectMetrics::new(self.metrics, &objects);
         let mut result = break_paragraph(&paragraph, &object_metrics, self.engine)
@@ -2888,7 +2905,7 @@ impl Builder<'_> {
         if let (Some(first), Some(content), Some(marker_width)) =
             (result.lines.first_mut(), marker_content, hang_override)
         {
-            pin_marker_gap(first, content, marker_width);
+            pin_marker_gap(first, content, marker_width, absorbed_marker);
         }
 
         // Ruby: one base atom per annotation, in document order. The base was
@@ -5287,7 +5304,7 @@ fn scale_units(value: i32, size: i32) -> i32 {
 /// first text run can drift a few units away from the wrap column. Shift the
 /// content box and everything after it by the same delta, so the first text
 /// glyph and every wrapped line start at the same absolute x.
-fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width) {
+fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width, clamp_to_target: bool) {
     let Some(content_index) = line.boxes.iter().position(|box_| box_.atom == content) else {
         return;
     };
@@ -5302,7 +5319,21 @@ fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width) {
         }
     }
     let target = line.indent.0 + marker_width.0;
-    let delta = target - line.boxes[content_index].x.0;
+    let mut delta = target - line.boxes[content_index].x.0;
+    if clamp_to_target {
+        // The absorbed separator is a structural space; the pin runs after
+        // breaking, so undo the marker's leading bearing only as far as the
+        // line's right edge allows. A full-width opening mark then hangs a
+        // fraction of an em into the marker gap instead of pushing the last
+        // box into the margin.
+        if let Some(last) = line.boxes.last() {
+            let right = last.x.0 + last.advance.0;
+            let limit = line.indent.0 + line.target_width.0;
+            if right + delta > limit {
+                delta = limit - right;
+            }
+        }
+    }
     if delta == 0 {
         return;
     }

@@ -26,20 +26,33 @@ which is wrong for `10. `: it compiles to two atoms (`10`, `.`).
 1. **Locate the content by the marker's atom count, not by a boundary kind.**
    The list branch compiles the marker prefix and passes its atom count to
    `paragraph_item_with_hang`. The first content atom is that count.
-2. **Zero the separator boundary by index.** The boundary after the last
-   marker atom is `count - 1`, whether it ended up `Space` or the absorbed
-   zero-width `Normal`.
-3. **Pin the content whenever a measured marker exists.** The pin sets the
+2. **Restore the separator as a structural `Space`.** The boundary after the
+   last marker atom (`count - 1`) is set to `BoundaryKind::Space`, so the
+   measured space width counts in the line's natural width even when ADR-0126
+   absorbed the source space. Its stretch and shrink are zero, so the gap is
+   fixed.
+3. **Do not trim a hanging marker that sits against an absorbed separator.**
+   The glyph-ink pass would trim the marker's leading bearing and shorten the
+   line's effective width while the boxes stay put; zero the marker's left cap
+   after that pass. The pin then clamps its shift to the line's right edge, so
+   the first content box cannot push the last box into the margin.
+4. **Pin the content whenever a measured marker exists.** The pin sets the
    content x to `line.indent + marker_width`; the boundary kind no longer
-   decides whether the gap is pinned.
-4. **No engine version change.** Line breaking and the cost model are
-   untouched; only the horizontal position of an existing box changes.
+   decides whether the gap is pinned. The normal list path keeps the previous
+   trim-undo behaviour.
+5. **No engine version change.** Line breaking and the cost model are
+   untouched; the horizontal position of existing boxes and the first line's
+   measured width change.
 
 ## Consequences
 
 - A bullet or number is separated from a quote, bracket or other full-width
   opening mark by the measured marker gap; the text column and the wrapped
   lines agree.
+- The first line's width now includes the structural marker space, so a full
+  line is justified or broken against the real measure instead of overrunning
+  the right edge by the gap and the trim. The break may move by one word
+  compared with the overlapping version; that is the correct trade.
 - Ordered markers with two or more digits keep their text column, because
   their atom count is now measured rather than assumed.
 - The canonical layout hash moves for documents whose list items start with a
