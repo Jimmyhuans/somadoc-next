@@ -1,9 +1,9 @@
-# Diagrams: Mermaid and Graphviz
+# Diagrams: Mermaid, Graphviz and outlines
 
 A diagram is a semantic `Block::Diagram` in DocIR (`soma.doc/3`). `soma-diagram`
 compiles it to the same integer vector box as TikZ (`paths` + text items +
-rules), so PDF, SVG and HTML need no diagram-specific renderer. Design record:
-ADR-0102.
+rules), so PDF, SVG and HTML need no diagram-specific renderer. Design records:
+ADR-0102 and ADR-0131.
 
 ## Source
 
@@ -12,12 +12,13 @@ a LaTeX environment:
 
 | Source | Result |
 |---|---|
-| ` ```mermaid ` / ` ```mmd ` / ` ```flowchart ` | Mermaid flowchart |
+| ` ```mermaid ` / ` ```mmd ` / ` ```flowchart ` | Mermaid (flowchart, or state by header) |
+| ` ```xmind ` | Markdown heading outline (mind map) |
 | ` ```dot ` / ` ```graphviz ` | Graphviz DOT |
-| An untagged fence whose first meaningful line is `flowchart <dir>` / `graph <dir>` | Mermaid |
+| An untagged fence whose first meaningful line is `flowchart <dir>` / `graph <dir>` / `stateDiagram-v2` | Mermaid |
 | An untagged fence whose first meaningful line is `digraph` / `strict digraph` / `graph` | DOT |
-| ` ```text ` / ` ```plain ` / ` ```code ` / ` ```mermaid-source ` / ` ```dot-source ` | Always a code block |
-| `<pre class="mermaid">`, `<div class="mermaid">` | Mermaid |
+| ` ```text ` / ` ```plain ` / ` ```code ` / ` ```mermaid-source ` / ` ```dot-source ` / ` ```xmind-source ` | Always a code block |
+| `<pre class="mermaid">`, `<div class="mermaid">`, `class="xmind"` | Mermaid / outline |
 | `\begin{mermaid}…\end{mermaid}` | Mermaid |
 | `\begin{dot}…\end{dot}` / `\begin{graphviz}…\end{graphviz}` | DOT |
 
@@ -26,7 +27,11 @@ drawn as its original source in a code panel; it never disappears.
 
 ## Mermaid subset
 
-- header: `flowchart TD|TB|BT|LR|RL`, legacy `graph …`;
+- header: `flowchart TD|TB|BT|LR|RL`, legacy `graph …`; a
+  `stateDiagram`/`stateDiagram-v2` header selects the state subset below;dge operand: `L4 --> L3` ranks every member of `L4`
+  above every member of `L3` and draws one arrow between the group ends
+  (ADR-0131). The id must already be declared; a bare node id still wins when
+  it is followed by a shape or class marker;
 - nodes: `A[text]`, `A(text)`, `A([text])`, `A[[text]]`, `A[(text)]`,
   `A((text))`, `A{text}`, `A{{text}}`, plus the parallelogram, trapezoid and
   asymmetric forms;
@@ -39,6 +44,31 @@ drawn as its original source in a code panel; it never disappears.
 Shapes lower to PGF paths: rectangle, rounded rectangle, stadium, subroutine,
 cylinder, circle, double circle, diamond, hexagon, parallelogram, trapezoid,
 asymmetric, ellipse.
+
+### State diagrams
+
+- `[*] --> State`, `State --> State`, `State --> [*]`, optional `: label`;
+- `direction TB|TD|BT|LR|RL`;
+- `state Name`, `state "Long name" as Name`;
+- `%%` comments; `hide`, `classDef`, `class`, `style` and `scale` are inert.
+
+The start `[*]` is one filled circle and the end `[*]` one double circle.
+Composite states, notes and unknown statements are errors, so the diagram
+falls back to source instead of guessing.
+
+## XMind outline
+
+```xmind
+# 中心主题
+## 分支一
+### 子分支
+## 分支二
+```
+
+Each `#`…`######` heading is a node, the first level is the root and deeper
+levels attach to the nearest declared parent. The layout grows left to right.
+The fence tag is required: an untagged fence starting with `#` is still code.
+This accepts an outline, not a real `.xmind` ZIP archive.
 
 ## Graphviz subset
 
@@ -60,8 +90,14 @@ asymmetric, ellipse.
   after layering; parallel edges share ports;
 - CJK labels use the document's own metrics and punctuation rules; `<br/>`
   forces a line; a label may also wrap after `/` or `-` (`CoreAudio/AAudio/…`);
+- group frames reserve their title line between ranks, and vertical edge
+  labels reserve the tallest label plus one slot per edge leaving a rank;
+  labels sit beside the node column rather than on top of it;
 - a wide diagram is scaled down (never up); below 60% of the measure, or taller
   than the page content box, it falls back to source;
+- a group frame reserves its title line and padding between ranks; vertical
+  transition labels sit beside the node column and stack down the rank gap, so
+  dense state graphs stay legible; collision-free label routing is future work;
 - the label cap is fitted: the diagram is laid out with 16, 12, 10 and 8 em
   label widths and the candidate with the largest final scale wins, so a wide
   flowchart wraps its node text instead of shrinking the labels to 60%;

@@ -38,7 +38,7 @@ usage:
               [--font-math <file[#index]>] [--font-fallback <file[#index]>]
   soma check  --input <file|-> [--from md|html|tex|docx]
               [--template <file>] [--engine <file>]
-  soma diagram --input <file|-> [--from mermaid|dot]
+  soma diagram --input <file|-> [--from mermaid|dot|xmind]
               [--template <file>] [--metrics <file>] [--out <path>]
   soma --version
 
@@ -525,10 +525,12 @@ fn diagram(args: &[String]) -> Result<(), String> {
     let dialect = match from.as_deref() {
         Some("mermaid") | Some("mmd") | Some("flowchart") => soma_doc::DiagramDialect::Mermaid,
         Some("dot") | Some("graphviz") => soma_doc::DiagramDialect::Graphviz,
+        Some("xmind") => soma_doc::DiagramDialect::Xmind,
         Some(other) => return Err(format!("unknown diagram dialect `{other}`")),
         None if input.ends_with(".dot") || input.ends_with(".gv") => {
             soma_doc::DiagramDialect::Graphviz
         }
+        None if input.ends_with(".xmind") => soma_doc::DiagramDialect::Xmind,
         None => soma_doc::DiagramDialect::Mermaid,
     };
     let template_text = match template_path {

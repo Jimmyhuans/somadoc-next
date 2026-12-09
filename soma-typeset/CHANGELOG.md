@@ -1,7 +1,18 @@
 # Changelog
 
-## Unreleased — 2026-12-05
+## Unreleased — 2026-12-10
 
+- A diagram that falls back to its source no longer aborts the document when
+  the diagram style is centred: `code_item` breaks the fallback left-aligned
+  while the panel keeps the style (ADR-0131).
+- Mermaid `subgraph` ids are edge operands. `L4 --> L3` now ranks the two
+  groups through member constraints instead of creating ghost nodes, so the
+  four-layer stack fits the page at full label size.
+- `stateDiagram-v2` is accepted as a Mermaid grammar: states, labelled
+  transitions and `[*]` start/end pseudo-states compile to the same vector
+  box. Vertical edge labels reserve rank space and sit beside the node column.
+- An explicit `xmind` fence accepts a Markdown heading outline and lays it out
+  left to right. Untagged heading fences stay code.
 - A list item whose first content character is a full-width opening mark (a
   quoted term, a parenthetical) no longer draws its marker on top of the text.
   The marker content index is its measured atom count (`10.` is two atoms), the

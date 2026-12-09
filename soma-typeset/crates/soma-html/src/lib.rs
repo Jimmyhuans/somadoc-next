@@ -651,7 +651,13 @@ fn build_block(element: &Element, out: &mut Vec<Block>) {
                         .find(|class| {
                             matches!(
                                 **class,
-                                "mermaid" | "mermaid-source" | "dot" | "dot-source" | "graphviz"
+                                "mermaid"
+                                    | "mermaid-source"
+                                    | "dot"
+                                    | "dot-source"
+                                    | "graphviz"
+                                    | "xmind"
+                                    | "xmind-source"
                             )
                         })
                         .map(|class| String::from(*class))
@@ -665,11 +671,14 @@ fn build_block(element: &Element, out: &mut Vec<Block>) {
         "div"
             if element
                 .class_names()
-                .any(|class| matches!(class, "mermaid" | "dot" | "graphviz")) =>
+                .any(|class| matches!(class, "mermaid" | "dot" | "graphviz" | "xmind")) =>
         {
+            let class = element
+                .class_names()
+                .find(|class| matches!(*class, "mermaid" | "dot" | "graphviz" | "xmind"));
             let value = raw_text(&element.children);
             let value = value.strip_suffix('\n').unwrap_or(&value);
-            if let Some(dialect) = DiagramDialect::detect(None, value) {
+            if let Some(dialect) = DiagramDialect::detect(class, value) {
                 out.push(Block::Diagram(DiagramBlock::new(meta, dialect, value)));
             } else {
                 build_blocks(&element.children, out);

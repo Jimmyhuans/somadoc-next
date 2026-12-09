@@ -53,6 +53,10 @@ impl TextEngine for FakeText {
     }
 }
 
+fn compiled_as(dialect: soma_doc::DiagramDialect, source: &str) -> DiagramLayout {
+    layout(dialect, source, &Options::default(), &mut FakeText).expect("diagram should compile")
+}
+
 fn compiled(source: &str) -> DiagramLayout {
     layout(
         soma_doc::DiagramDialect::Mermaid,
@@ -153,6 +157,124 @@ fn directions_shapes_subgraphs_and_classes_compile() {
         assert!(layout.texts.iter().any(|text| text.text == "核心"));
         assert!(!layout.texts.iter().any(|text| text.text == "missing"));
     }
+}
+
+const RANKED_SUBGRAPHS: &str = r#"flowchart TB
+    subgraph L4[L4 策略与研究]
+        A1[回测引擎]
+        A2[策略 trait]
+        A3[Arrow Schema]
+    end
+    subgraph L3[L3 交易运行时]
+        B1[行情质量门]
+        B2[风控与限流]
+        B3[订单状态机]
+        B4[执行客户端]
+        B5[对账与恢复]
+    end
+    subgraph L2[L2 高性能 I/O]
+        C1[行情适配器]
+        C2[SPSC 队列]
+        C3[Journal 服务]
+        C4[遥测与探针]
+    end
+    subgraph L1[L1 内核与硬件]
+        D1[XDP 与 AF_XDP]
+        D2[eBPF]
+        D3[CPU/NUMA/IRQ]
+        D4[NIC/NVMe/PTP]
+    end
+    L4 --> L3
+    L3 --> L2
+    L2 --> L1
+"#;
+
+#[test]
+fn subgraph_ids_rank_the_groups_instead_of_ghost_nodes() {
+    let layout = compiled(RANKED_SUBGRAPHS);
+    assert!(
+        layout.tikz.width <= Width::from_em(45),
+        "a ranked group stack stays inside a page measure, got {} em",
+        layout.tikz.width.0 as f64 / 4096.0
+    );
+    for label in ["L4 策略与研究", "回测引擎", "对账与恢复", "eBPF"] {
+        assert!(
+            layout.texts.iter().any(|text| text.text == label),
+            "missing label {label}"
+        );
+    }
+    assert!(
+        !layout.texts.iter().any(|text| text.text == "L4"),
+        "the subgraph id must not become a node"
+    );
+}
+
+const STATE_RECOVERY: &str = r#"stateDiagram-v2
+    [*] --> NORMAL
+    NORMAL --> DEGRADED: 序号缺口、环溢出、丢包、解析错误
+    DEGRADED --> RECOVERING: 请求快照或重放
+    RECOVERING --> NORMAL: 连续性验证通过
+    RECOVERING --> HALTED: 恢复超时或失败
+    DEGRADED --> HALTED: 无恢复路径
+    HALTED --> RECOVERING: 人工或自动重启
+"#;
+
+#[test]
+fn a_mermaid_state_diagram_becomes_paths_and_labels() {
+    let layout = compiled(STATE_RECOVERY);
+    assert!(!layout.tikz.paths.is_empty());
+    for label in ["NORMAL", "DEGRADED", "RECOVERING", "HALTED", "无恢复路径"] {
+        assert!(
+            layout.texts.iter().any(|text| text.text == label),
+            "missing label {label}"
+        );
+    }
+}
+
+#[test]
+fn a_state_diagram_may_use_several_terminals() {
+    let source = r#"stateDiagram-v2
+    [*] --> Created
+    Created --> Sent
+    Sent --> Filled
+    Sent --> Unknown
+    Filled --> [*]
+    Unknown --> [*]
+"#;
+    let layout = compiled(source);
+    assert!(layout.texts.iter().any(|text| text.text == "Filled"));
+    assert!(!layout.tikz.paths.is_empty());
+}
+
+#[test]
+fn an_xmind_outline_becomes_a_mind_map() {
+    let layout = compiled_as(
+        soma_doc::DiagramDialect::Xmind,
+        "# 中心主题\n## 分支一\n### 子分支\n## 分支二\n",
+    );
+    for label in ["中心主题", "分支一", "子分支", "分支二"] {
+        assert!(
+            layout.texts.iter().any(|text| text.text == label),
+            "missing label {label}"
+        );
+    }
+    assert!(!layout.tikz.paths.is_empty());
+}
+
+#[test]
+fn xmind_is_only_recognised_from_an_explicit_tag() {
+    assert_eq!(
+        soma_doc::DiagramDialect::detect(Some("xmind"), "# 中心主题\n## 分支\n"),
+        Some(soma_doc::DiagramDialect::Xmind)
+    );
+    assert_eq!(
+        soma_doc::DiagramDialect::detect(None, "# 中心主题\n## 分支\n"),
+        None
+    );
+    assert_eq!(
+        soma_doc::DiagramDialect::detect(Some("xmind-source"), "# 中心主题"),
+        None
+    );
 }
 
 #[test]

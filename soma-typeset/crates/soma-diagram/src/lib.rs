@@ -1,9 +1,10 @@
 //! Deterministic vector diagrams (ADR-0102).
 //!
-//! The compiler turns a Mermaid flowchart or a Graphviz DOT source into the
-//! exact same integer vector box TikZ produces: [`soma_tikz::TikzLayout`]
-//! (`paths` + text items + rules). It never opens a font; the caller supplies a
-//! [`TextEngine`] so labels use the document's own metrics and CJK rules.
+//! The compiler turns Mermaid (flowchart or state diagram), Graphviz DOT or a
+//! Markdown outline into the exact same integer vector box TikZ produces:
+//! [`soma_tikz::TikzLayout`] (`paths` + text items + rules). It never opens a
+//! font; the caller supplies a [`TextEngine`] so labels use the document's own
+//! metrics and CJK rules.
 //!
 //! The parser is strict: an unsupported construct is an error and the layout
 //! falls back to the original code, never to a wrong picture.
@@ -18,8 +19,10 @@ mod ir;
 mod layout;
 mod mermaid;
 mod shapes;
+mod state;
 mod text;
 mod tikz;
+mod xmind;
 
 pub use layout::{layout, scale, DiagramLayout, Options};
 pub use text::{LabelLine, TextEngine};

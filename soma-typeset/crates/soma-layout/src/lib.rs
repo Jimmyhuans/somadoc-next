@@ -3387,7 +3387,11 @@ impl Builder<'_> {
             hang: Width::ZERO,
             tracking: Width::ZERO,
             line_height: computed.line_height,
-            align: computed.align,
+            // The kernel only breaks left-aligned paragraphs; centring is a
+            // rendering property. A diagram that falls back to code inherits
+            // the diagram style (`align: center` in the Plex template), so
+            // passing it through would fail the whole document (ADR-0131).
+            align: kernel_align(computed.align),
         };
 
         for source_line in value.lines() {

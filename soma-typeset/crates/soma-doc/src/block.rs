@@ -224,6 +224,8 @@ pub const MAX_DIAGRAM_SOURCE: usize = 256 * 1024;
 pub enum DiagramDialect {
     Mermaid,
     Graphviz,
+    /// A Markdown heading outline (`# root`, `## branch`, `### leaf`).
+    Xmind,
 }
 
 impl DiagramDialect {
@@ -231,6 +233,7 @@ impl DiagramDialect {
         match self {
             Self::Mermaid => "mermaid",
             Self::Graphviz => "dot",
+            Self::Xmind => "xmind",
         }
     }
 
@@ -238,6 +241,7 @@ impl DiagramDialect {
         match value {
             "mermaid" | "mmd" | "flowchart" => Some(Self::Mermaid),
             "dot" | "graphviz" => Some(Self::Graphviz),
+            "xmind" => Some(Self::Xmind),
             _ => None,
         }
     }
@@ -247,6 +251,7 @@ impl DiagramDialect {
         match self {
             Self::Mermaid => "mermaid",
             Self::Graphviz => "dot",
+            Self::Xmind => "xmind",
         }
     }
 
@@ -259,7 +264,13 @@ impl DiagramDialect {
             let lang = lang.trim();
             if matches!(
                 lang,
-                "text" | "plain" | "code" | "none" | "mermaid-source" | "dot-source"
+                "text"
+                    | "plain"
+                    | "code"
+                    | "none"
+                    | "mermaid-source"
+                    | "dot-source"
+                    | "xmind-source"
             ) {
                 return None;
             }
@@ -270,7 +281,11 @@ impl DiagramDialect {
             .map(str::trim)
             .find(|line| !line.is_empty() && !line.starts_with("%%") && *line != "---")?;
         let lower = first.to_ascii_lowercase();
-        if lower.starts_with("flowchart ") || lower.starts_with("graph ") {
+        if lower.starts_with("flowchart ")
+            || lower.starts_with("graph ")
+            || lower == "statediagram"
+            || lower == "statediagram-v2"
+        {
             return Some(Self::Mermaid);
         }
         if lower == "digraph"

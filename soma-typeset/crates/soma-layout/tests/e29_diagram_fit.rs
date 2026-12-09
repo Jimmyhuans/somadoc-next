@@ -19,13 +19,35 @@ const CHAIN: &str = r#"flowchart LR
   AUD --> HAL["platform HAL<br/>CoreAudio/AAudio/WASAPI/ALSA"]
 "#;
 
+const CENTERED_DIAGRAM: &str = r#"
+name: centered-diagram
+page:
+  size: A4
+  margin: 20mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.6
+      align: justify
+  - selector:
+      element: diagram
+    declarations:
+      align: center
+"#;
+
 fn picture(source: &str) -> PagedLayout {
+    picture_with(source, BOOK)
+}
+
+fn picture_with(source: &str, template: &str) -> PagedLayout {
     let doc = document(vec![Block::Diagram(DiagramBlock::new(
         NodeMeta::synthesized(),
         DiagramDialect::Mermaid,
         source,
     ))]);
-    let styled = styled(&doc, BOOK);
+    let styled = styled(&doc, template);
     layout(&doc, &styled, &metrics(), &engine()).expect("layout")
 }
 
@@ -59,4 +81,15 @@ fn a_wide_flowchart_keeps_its_labels_readable() {
         "label size {smallest} is below 80% of the design size"
     );
     assert!(block.width.0 <= layout.page.content_width().0);
+}
+
+#[test]
+fn a_centre_aligned_diagram_falls_back_to_code_without_failing() {
+    // A diagram style may say `align: center`; the breaker only supports left.
+    // A source the diagram parser rejects must fall back to a code panel, not
+    // abort the whole document (ADR-0131).
+    let layout = picture_with("this is not a diagram\nA --> B\n", CENTERED_DIAGRAM);
+    let block = &layout.pages[0].blocks[0];
+    assert!(block.math.is_none(), "the fallback is a code panel");
+    assert!(!block.lines.is_empty(), "the source is still visible");
 }

@@ -148,6 +148,7 @@ only).
 | [0127](0127-default-template-no-toc-centred-h1.md) | The default Plex template drops `toc:` and centres H1; book templates keep the contents page; template hash moves, no engine version change | Accepted |
 | [0128](0128-plex-vertical-rhythm.md) | Plex vertical rhythm in `pt`: H1–H4 step 30/24/20/16pt above and 20/12/8/6pt below; display blocks end 14pt above the next paragraph; `BlockQuote` owns outer margins; template hash moves, no engine version change | Accepted |
 | [0130](0130-marker-gap-across-absorbed-separator.md) | A list marker's content index is its atom count, and the gap is pinned even when a full-width opening mark absorbs the separator; no engine version change | Accepted |
+| [0131](0131-diagram-fallback-subgraphs-state-and-outline.md) | Diagram fallbacks break left so they never abort a document; subgraph ids are edge operands ranked by constraint edges; Mermaid state diagrams and explicit `xmind` outlines compile to the same vector box | Accepted |
 
 ## Rules
 

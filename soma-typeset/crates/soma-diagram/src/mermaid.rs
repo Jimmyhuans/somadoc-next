@@ -20,6 +20,9 @@ const MAX_EDGES: usize = 8000;
 const MAX_GROUPS: usize = 200;
 
 pub(crate) fn parse(source: &str) -> Result<Diagram, DiagramError> {
+    if is_state_source(source) {
+        return crate::state::parse(source);
+    }
     let mut builder = Builder::new();
     let mut in_front_matter = false;
     let mut front_matter_done = false;
@@ -60,6 +63,16 @@ pub(crate) fn parse(source: &str) -> Result<Diagram, DiagramError> {
         return Err(DiagramError::at(0, "unclosed subgraph"));
     }
     Ok(builder.finish())
+}
+
+/// A state diagram is still the `mermaid` dialect; only the grammar differs.
+/// The header decides before the flowchart parser sees a transition.
+fn is_state_source(source: &str) -> bool {
+    source
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with("%%") && *line != "---")
+        .is_some_and(|line| line == "stateDiagram" || line == "stateDiagram-v2")
 }
 
 fn parse_statement(statement: &str, line: u32, builder: &mut Builder) -> Result<(), DiagramError> {
@@ -161,6 +174,8 @@ fn split_statements(line: &str) -> Vec<String> {
 struct Builder {
     diagram: Diagram,
     index: BTreeMap<String, usize>,
+    /// Subgraph ids, so an edge may name a group instead of a node.
+    group_ids: BTreeMap<String, usize>,
     group_stack: Vec<usize>,
 }
 
@@ -169,6 +184,7 @@ impl Builder {
         Self {
             diagram: Diagram::default(),
             index: BTreeMap::new(),
+            group_ids: BTreeMap::new(),
             group_stack: Vec::new(),
         }
     }
@@ -247,7 +263,9 @@ impl Builder {
         };
         let parent = self.group_stack.last().copied();
         let order = self.diagram.groups.len();
-        let _ = id;
+        // The first declaration owns the id; later duplicates stay anonymous
+        // so a generated document does not fail on a harmless repeat.
+        self.group_ids.entry(id.clone()).or_insert(order);
         self.diagram.groups.push(Group {
             title,
             members: Vec::new(),
@@ -331,6 +349,45 @@ impl Builder {
         Ok(())
     }
 
+    fn operand_members(&self, operand: Operand, line: u32) -> Result<Vec<usize>, DiagramError> {
+        match operand {
+            Operand::Node(index) => Ok(Vec::from([index])),
+            Operand::Group(index) => {
+                let members = &self.diagram.groups[index].members;
+                if members.is_empty() {
+                    return Err(DiagramError::at(line, "edge to an empty subgraph"));
+                }
+                Ok(members.clone())
+            }
+        }
+    }
+
+    /// Link two operands. A group is not a node in the layout, so a group edge
+    /// becomes a constraint between every pair of members plus one visible
+    /// arrow between the natural ends (last source to first target). This keeps
+    /// the rank order correct without drawing a bundle of arrows.
+    fn add_operand_edge(
+        &mut self,
+        from: Operand,
+        to: Operand,
+        op: &EdgeOp,
+        lines: Vec<String>,
+        line: u32,
+    ) -> Result<(), DiagramError> {
+        let from_members = self.operand_members(from, line)?;
+        let to_members = self.operand_members(to, line)?;
+        let visible_from = *from_members.last().unwrap();
+        let visible_to = *to_members.first().unwrap();
+        let direct = matches!((from, to), (Operand::Node(_), Operand::Node(_)));
+        for &a in &from_members {
+            for &b in &to_members {
+                let visible = op.visible && (direct || (a == visible_from && b == visible_to));
+                self.add_edge(a, b, op, lines.clone(), line, visible)?;
+            }
+        }
+        Ok(())
+    }
+
     fn add_edge(
         &mut self,
         from: usize,
@@ -338,6 +395,7 @@ impl Builder {
         op: &EdgeOp,
         lines: Vec<String>,
         line: u32,
+        visible: bool,
     ) -> Result<(), DiagramError> {
         if self.diagram.edges.len() >= MAX_EDGES {
             return Err(DiagramError::at(line, "too many diagram edges"));
@@ -351,7 +409,7 @@ impl Builder {
             start_tip: op.start_tip,
             end_tip: op.end_tip,
             span: op.span,
-            visible: op.visible,
+            visible,
             constraint: true,
             style: Style::default(),
             order,
@@ -374,6 +432,14 @@ struct NodeSpec {
     shape: Option<Shape>,
     lines: Option<Vec<String>>,
     class: Option<String>,
+}
+
+/// One side of an edge. `subgraph` blocks declare an id and Mermaid lets an
+/// edge name that id, so `L4 --> L3` links the two groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Operand {
+    Node(usize),
+    Group(usize),
 }
 
 fn parse_flow_statement(
@@ -401,28 +467,59 @@ fn parse_flow_statement(
         let next = parse_group(&mut cursor, builder)?;
         for from in &previous {
             for to in &next {
-                builder.add_edge(*from, *to, &op, label.clone(), line)?;
+                builder.add_operand_edge(*from, *to, &op, label.clone(), line)?;
             }
         }
         previous = next;
     }
 }
 
-fn parse_group(cursor: &mut Cursor<'_>, builder: &mut Builder) -> Result<Vec<usize>, DiagramError> {
+fn parse_group(
+    cursor: &mut Cursor<'_>,
+    builder: &mut Builder,
+) -> Result<Vec<Operand>, DiagramError> {
     let mut out = Vec::new();
     loop {
         cursor.skip_ws();
         if cursor.rest().is_empty() {
             return Err(DiagramError::at(cursor.line, "expected a node"));
         }
-        let spec = parse_node_spec(cursor, builder)?;
-        out.push(builder.apply_node(spec, cursor.line)?);
+        out.push(parse_operand(cursor, builder)?);
         cursor.skip_ws();
         if cursor.eat("&") {
             continue;
         }
         return Ok(out);
     }
+}
+
+fn parse_operand(cursor: &mut Cursor<'_>, builder: &mut Builder) -> Result<Operand, DiagramError> {
+    // A bare identifier that names a declared subgraph and is not followed by
+    // a shape or a class marker is a group reference, not a node.
+    let rest = cursor.rest();
+    let mut end = 0usize;
+    for (offset, ch) in rest.char_indices() {
+        if ch.is_alphanumeric() || ch == '_' || ch == '.' {
+            end = offset + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if end > 0 {
+        let after = rest[end..].trim_start();
+        let bare = !(after.starts_with('[')
+            || after.starts_with('(')
+            || after.starts_with('{')
+            || after.starts_with(":::"));
+        if bare {
+            if let Some(group) = builder.group_ids.get(&rest[..end]).copied() {
+                cursor.pos += end;
+                return Ok(Operand::Group(group));
+            }
+        }
+    }
+    let spec = parse_node_spec(cursor, builder)?;
+    Ok(Operand::Node(builder.apply_node(spec, cursor.line)?))
 }
 
 struct Cursor<'a> {

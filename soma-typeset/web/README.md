@@ -1,11 +1,11 @@
 # soma-kp — 浏览器里的断行切片
 
-`soma-typeset` 的行内 K-P 内核，编译成一个 **32 KB（gzip）、零 import** 的
-WebAssembly 模块。规则层（标点类、禁则、行边裁剪、断词）一起打包，所以浏览器里
-用的不是「另一套近似规则」，而是与 PDF 同一个引擎。
+`soma-typeset` 的行内 K-P 内核，编译成一个 **65 KB（gzip）、零 import** 的
+WebAssembly 模块。规则层（标点类、禁则、行边裁剪、断词、中文词组价格）一起打包，
+所以浏览器里用的不是「另一套近似规则」，而是与 PDF 同一个引擎。
 
 ```
-soma-kp.wasm     32 KB gzip   90 KB raw   0 imports
+soma-kp.wasm     65 KB gzip   115 KB raw   0 imports
 soma-kp.js       ~14 KB       无依赖 ES module
 soma-kp.worker.js ~2 KB       Worker 包装
 ```
@@ -47,7 +47,7 @@ bash scripts/web-bundle.sh   # 生成 target/soma-kp-standalone.html
 open target/soma-kp-standalone.html
 ```
 
-生成的 HTML 把 ES 模块塞进 blob URL、把 wasm 内联成 base64，总共约 148 KB，
+生成的 HTML 把 ES 模块塞进 blob URL、把 wasm 内联成 base64，总共约 180 KB，
 `file://` 下不需要任何服务器或命令行开关。
 
 **B. 多文件（开发用，需要 HTTP）**

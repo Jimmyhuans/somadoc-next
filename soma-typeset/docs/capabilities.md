@@ -26,7 +26,7 @@
 | `link` | supported | `[text](url)` → `Link` |
 | `image` | supported | `![alt](src)` → `Image` |
 | `fenced_code` | supported | ``` ``` ``` / `~~~` → `CodeBlock`；info string 的第一个 token 选择语法着色（rust/c/cpp/shell/markdown/latex 等，ADR-0091） |
-| `diagram_fence` | supported | `mermaid`/`dot` 围栏、以及无标记但首行是 `flowchart`/`digraph` 的围栏 → `Diagram`；`text`/`plain` 围栏保持代码（ADR-0102） |
+| `diagram_fence` | supported | `mermaid`（flowchart / stateDiagram-v2）、`dot`、`xmind` 围栏，以及无标记但首行是 `flowchart`/`stateDiagram-v2`/`digraph` 的围栏 → `Diagram`；`text`/`plain` 围栏保持代码（ADR-0102、ADR-0131） |
 | `list_unordered` | supported | `-`/`*`/`+`，只支持平铺列表 |
 | `list_ordered` | supported | `1.` / `1)`，保留起始编号 |
 | `blockquote` | supported | `>` 行合并为一个 `BlockQuote` 段落 |

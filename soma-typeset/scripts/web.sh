@@ -15,7 +15,10 @@ cd "$(dirname "$0")/.."
 
 WASM=target/wasm32-unknown-unknown/web/soma_web.wasm
 OUT=web/soma-kp.wasm
-BUDGET_BYTES=40000
+# W2 budget. The slice grew when the CJK word-bigram table (ADR-0126)
+# moved into soma-rules: the same break prices as the PDF, not a second
+# approximation. Stripping symbols and `opt-level=z` keep it at ~65 KB gzip.
+BUDGET_BYTES=70000
 
 echo "== gate W: build =="
 cargo build -p soma-web --profile web --target wasm32-unknown-unknown

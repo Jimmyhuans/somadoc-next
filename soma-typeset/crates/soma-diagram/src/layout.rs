@@ -69,6 +69,7 @@ pub fn layout(
     let diagram = match dialect {
         DiagramDialect::Mermaid => crate::mermaid::parse(source)?,
         DiagramDialect::Graphviz => crate::dot::parse(source)?,
+        DiagramDialect::Xmind => crate::xmind::parse(source)?,
     };
     build(&diagram, options, text)
 }
@@ -312,7 +313,49 @@ fn build(
 
     /* coordinates */
     let horizontal = diagram.direction().horizontal();
-    let rank_gap = options.label_size.scale(5, 2);
+    // A group frame reserves one em for its title plus padding on both sides.
+    // Adjacent group frames need that space between ranks, or the title of the
+    // lower frame is drawn on top of the upper frame's bottom rule.
+    let base_gap = options.label_size.scale(5, 2);
+    let group_gap = if diagram.groups.is_empty() {
+        base_gap
+    } else {
+        options.label_size.scale(7, 2)
+    };
+    // A vertical edge label is centred in the rank gap. Long CJK labels wrap
+    // to two or three lines, so reserve their height instead of letting the
+    // text cover the boxes above and below.
+    let mut label_space = Width::ZERO;
+    for edge in &diagram.edges {
+        if !edge.visible {
+            continue;
+        }
+        let mut height = Width::ZERO;
+        for line in &edge.lines {
+            for wrapped in text.wrap(line, options.label_size.scale(10, 1)) {
+                height = Width(height.0 + wrapped.ascent.0 + wrapped.descent.0);
+            }
+        }
+        label_space = label_space.max(height);
+    }
+    // Several edges may leave the same rank; their labels stack down the gap
+    // instead of being drawn on top of each other.
+    let mut labels_per_gap = vec![0usize; layers.len()];
+    for edge in &diagram.edges {
+        if !edge.visible || edge.lines.is_empty() {
+            continue;
+        }
+        labels_per_gap[rank[edge.from]] += 1;
+    }
+    let label_step = options.label_size.scale(6, 5);
+    let max_labels = labels_per_gap.iter().copied().max().unwrap_or(0) as i32;
+    let label_stack =
+        Width((max_labels.saturating_sub(1)) * label_step.0 + label_space.0 + options.label_size.0);
+    let rank_gap = if horizontal {
+        base_gap
+    } else {
+        group_gap.max(label_stack)
+    };
     let node_gap = options.label_size.scale(2, 1);
     let mut rank_extent = vec![Width::ZERO; layers.len()];
     for (index, layer) in layers.iter().enumerate() {
@@ -451,6 +494,7 @@ fn build(
     let mut edge_texts: Vec<TextRun> = Vec::new();
     let mut tips: Vec<Path> = Vec::new();
     let mut back_channel = Width::ZERO;
+    let mut label_slots: BTreeMap<i32, i32> = BTreeMap::new();
     for edge in &layout_edges {
         let source = &diagram.edges[edge.edge];
         let look = resolve_edge_style(diagram, source, options);
@@ -483,7 +527,17 @@ fn build(
                 stroke: Some(stroke),
             });
         }
-        if edge_label(source, &points, options, text, &mut edge_texts).is_some() {
+        if edge_label(
+            source,
+            &points,
+            &boxes,
+            options,
+            text,
+            &mut label_slots,
+            &mut edge_texts,
+        )
+        .is_some()
+        {
             // Edge labels sit beside the line; no background rectangle is
             // needed, so the painter keeps the line visible.
         }
@@ -533,7 +587,15 @@ fn build(
                 stroke: Some(stroke),
             });
         }
-        let _ = edge_label(source, &points, options, text, &mut edge_texts);
+        let _ = edge_label(
+            source,
+            &points,
+            &boxes,
+            options,
+            text,
+            &mut label_slots,
+            &mut edge_texts,
+        );
         let (start_tip, end_tip) = effective_tips(source, false);
         if start_tip != Tip::None {
             let direction = direction_between(points[1], points[0]);
@@ -1288,8 +1350,10 @@ fn effective_tips(edge: &Edge, reversed: bool) -> (Tip, Tip) {
 fn edge_label(
     edge: &Edge,
     points: &[Point],
+    boxes: &[GeoBox],
     options: &Options,
     text: &mut dyn TextEngine,
+    slots: &mut BTreeMap<i32, i32>,
     out: &mut Vec<TextRun>,
 ) -> Option<()> {
     if edge.lines.is_empty() {
@@ -1342,10 +1406,20 @@ fn edge_label(
             Width((a.y.0 + b.y.0) / 2 - height.0 - gap.0),
         )
     } else {
-        (
-            Width((a.x.0 + b.x.0) / 2 + gap.0),
-            Width((a.y.0 + b.y.0) / 2 - height.0 / 2),
-        )
+        // Put the label beside the node column, not on top of the boxes: the
+        // edge runs through their centre, and a long label would cover text.
+        let half = Width(boxes[edge.from].w.0.max(boxes[edge.to].w.0) / 2);
+        let top = a.y.min(b.y);
+        let bottom = a.y.max(b.y);
+        let slot = slots.entry(top.0).or_insert(0);
+        let step = options.label_size.scale(6, 5);
+        let mut y = top.0 + gap.0 + *slot * step.0;
+        *slot += 1;
+        let max_y = bottom.0 - gap.0 - height.0;
+        if y > max_y {
+            y = max_y.max(top.0 + gap.0);
+        }
+        (Width((a.x.0 + b.x.0) / 2 + half.0 + gap.0), Width(y))
     };
     let mut cursor = y;
     for line in lines {

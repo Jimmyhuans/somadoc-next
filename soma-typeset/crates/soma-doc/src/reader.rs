@@ -741,6 +741,7 @@ impl<'a> Parser<'a> {
                 let dialect = match dialect.as_str() {
                     "mermaid" => DiagramDialect::Mermaid,
                     "dot" => DiagramDialect::Graphviz,
+                    "xmind" => DiagramDialect::Xmind,
                     _ => return self.error(path, "unknown diagram dialect"),
                 };
                 self.comma(path)?;
