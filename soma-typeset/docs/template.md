@@ -149,7 +149,9 @@ Markdown 竖线表格的分隔行里，破折号越多那一列越宽；全列�
 `element: table` 规则。左右内边距仍用 `within: cell` + `indent-left/right`
 （ADR-0019）。单元格内段落的 `space-before` / `space-after` 计入行高：
 默认 Plex 模板用 `0.15em`，相邻两行因此有 `0.3em`（10pt 时约 3pt）的空隙；
-不写这两个值时保持旧的紧凑行高。
+不写这两个值时保持旧的紧凑行高。表头行的 `row` 带 `role: header`，可用
+`element: row` + `role: header` 加粗；GFM/HTML 的列对齐（`:---` / `:---:` /
+`---:`）写入 `Column.align`，布局会覆盖模板的通用 cell `align`（ADR-0137）。
 
 脚注区由引擎留出一条 `1/32em` 分隔线、`1/4em` 间距和 `1.5em` 编号列；
 `footnote:` 只决定编号策略，`element: footnote` 只决定字号、颜色和行距（ADR-0083）。
@@ -161,7 +163,8 @@ Markdown 竖线表格的分隔行里，破折号越多那一列越宽；全列�
 - `page.start-master: <name>` 指定**章节起始页**用的母版（名字或 `default`）；
   页以一个 `Section` 标记后的第一个内容块、或一个一级标题开头时用它，正文版心不变。
   章节页通常就是「去掉页眉」的那一套。
-- `cover:` 生成封面页；`master` 指定封面用的母版（通常是「无页眉无页脚」那套）。
+- `cover:` 生成封面页；`master` 指定封面用的母版（通常是「无页眉无页脚」那套）；
+  `colophon: flow | bottom`（默认 `flow`）选择版权块跟随流式排还是贴版心底。
   内容来自文档元数据 `meta.cover`，缺失时回退到 `meta.title`/`authors`/`date`；
   四行分别用 `element: coverTitle`、`coverSubtitle`、`coverAuthor`、`coverDate`。
   封面是**一个原子块**：放不下就是溢出页，不会溢到第二页。
@@ -240,7 +243,7 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 
 | 继承 | 不继承（每个节点重置） |
 |---|---|
-| `font-size`、`line-height`、`align`、`family`、`color`、`weight`、`slant`、`small-caps` | `first-indent`、`indent-left`、`indent-right`、`background`、`padding-top`、`padding-right`、`padding-bottom`、`padding-left`、`space-before`、`space-after`、`space-before-plus`、`space-before-minus`、`space-after-plus`、`space-after-minus`、`widow-lines`、`orphan-lines`、`hanging-punctuation`、`hanging-cap`、`baseline-grid`、`underline`、`keep-with-next`、`page-break-before` |
+| `font-size`、`line-height`、`align`、`family`、`color`、`weight`、`slant`、`small-caps` | `first-indent`、`indent-left`、`indent-right`、`background`、`padding-top`、`padding-right`、`padding-bottom`、`padding-left`、`space-before`、`space-after`、`space-before-plus`、`space-before-minus`、`space-after-plus`、`space-after-minus`、`widow-lines`、`orphan-lines`、`hanging-punctuation`、`hanging-cap`、`baseline-grid`、`rule-width`、`underline`、`keep-with-next`、`page-break-before` |
 
 布局属性不继承，所以单元内边距不是“继承 body 的缩进”，而是显式写
 `element: paragraph` + `within: cell` + `indent-left/indent-right`；
@@ -263,6 +266,7 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 | `hanging-punctuation` | `true` / `false` | 行尾标点悬挂进右边距（默认 `false`；行末标点的光学对齐默认由断行期压缩完成，ADR-0036） |
 | `hanging-cap` | length | 悬挂上限（默认 `0.5em`） |
 | `baseline-grid` | length | 行高与间距量化到网格；`0` 关闭 |
+| `rule-width` | length | `thematicBreak` 线条厚度；不写时按 `line-height / 2` 推导（ADR-0137） |
 | `align` | `justify` / `left` / `center` / `right` | `justify` 两端对齐；`left` 只按自然宽度摆放；`center`/`right` 在断行后整行平移（ADR-0031） |
 | `family` | 文本 | 字体族 token：`serif`（默认）、`sans`、`mono`（ADR-0089） |
 | `color` | `#rrggbb` / `rrggbb` | 打包成 `0xRRGGBB` |
@@ -380,29 +384,37 @@ IBM Plex Sans SC 正文 10pt / 1.44 行高、零首行缩进 + 14pt 段距、H1 
 索引，以及 Rust book 的代码块面板与 mdBook Rust 语法配色。它也是 CLI 的
 **内置默认模板**（ADR-0088）；旧默认已归档为 `examples/templates/latex-article.yaml`。
 
-模板版本 2 面向提案文档做了一轮收尾：单元格 1.5 行高 + 0.12em 上下留白；
-封面标题 26pt、副标题与日期用静音色，版权块是居中发丝线 +
+模板版本 3 面向提案文档做了一轮整体收尾：单元格 1.5 行高 + 0.15em 上下留白；
+表头行由 `Row::new` 写入 `role: header`，模板用 `row` selector 加粗；GFM 的
+`:---` / `:---:` / `---:` 列对齐由布局消费。封面标题 26pt、副标题与日期用静音色，
+colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发丝线 +
 居中 8pt 小字。默认模板不生成目录；需要目录的文档在模板里自行声明
-`toc:`，书模板仍保留目录标题/条目样式。
+`toc:`，书模板仍保留目录标题/条目样式（ADR-0137）。
 
 纵向节奏用 `pt` 而不是 `em` 表达，因为块的上下边距是相加的、不折叠。
-正文保持 14pt 段距；H1–H4 的段前/段后分别为 16/20、10/12、6/8、2/6pt，
-连上前一段的 14pt 后形成 30/24/20/16pt 以上的阶梯。列表、引文、代码块、
-表格、图与行间公式只声明段后 14pt，段前留给上一段，避免双倍空档；
-引文与列表一样由整块持有外边距，最后一段的 6pt 段距不会让正文贴上来
-（ADR-0128）。表题与表格间 6pt、图题与图片间 6pt，题注后回到 14pt。
-列表项的悬挂宽度由 marker 的实测 advance 决定（`• ` 与 `10. ` 不同宽），
-`first-indent: -1.2em` 只声明悬挂意图，不再决定文字列的位置（ADR-0123）。
+正文保持 14pt 段距；H1–H4 为 16/13/11.5/10.5pt（H4 粗体），段前/段后分别为
+28/28、14/12、8/8、4/6pt，连上前一段的 14pt 后形成 42/28/22/18pt 以上的阶梯。
+无封面的文档把首个一级标题标成 `role: title`，用 20pt、28/24pt，后续 H1
+仍是 16pt 的章节标题。列表、引文、代码块、表格、图与行间公式只声明段后
+14pt，段前留给上一段，避免双倍空档；引文与列表一样由整块持有外边距，
+最后一段的 6pt 段距不会让正文贴上来（ADR-0128）。引文现在是 9.5pt / 1.55、
+左右 2em；中文强调由布局加 `着重号` 点，拉丁斜体保留。表题与表格间 6pt、
+图题与图片间 6pt，题注后回到 14pt。列表项的悬挂宽度由 marker 的实测 advance
+决定（`• ` 与 `10. ` 不同宽），`first-indent: -1.2em` 只声明悬挂意图，
+不再决定文字列的位置（ADR-0123）。`thematicBreak` 用 `rule-width: 0.5pt`
+画发丝线，不再从行高推导成实心条。
 
 运行 `scripts/plex.sh` 会用本机 Plex 面与 Noto Sans Mono 生成度量表
 （不随仓库分发字体），并排出：
 
 - `examples/templates/out/plex.pdf`：`examples/book/full.tex` 的全能力样张；
 - `examples/templates/out/code.pdf`：`examples/templates/code.md` 的
-  Rust/C/C++/Shell/Markdown/LaTeX/Python/JS/JSON/HTML 代码块样张。
+  Rust/C/C++/Shell/Markdown/LaTeX/Python/JS/JSON/HTML 代码块样张；
+- `examples/templates/out/tikz-sample.pdf`：`examples/tikz/figure-soma.tex`
+  的 TikZ 子集样张。
 
-参考模板里仍有两项是近似而非等价：带框引文只有缩进 + 斜体（模板没有
-border）、`\maketitle` 的首页
+参考模板里仍有两项是近似而非等价：带框引文只有缩进、字号与（拉丁）斜体
+（模板没有 border）、`\maketitle` 的首页
 标题块变成独立封面页。`tikz`/`pgfplots`/`forest` 不是模板能力：
 `tikzpicture` 由 `soma-tikz` 作为显示对象解析核心 PGF 绘图语言
 （ADR-0092，子集见 `docs/tikz.md`），其余 TikZ 库语法走可见的源码回退。

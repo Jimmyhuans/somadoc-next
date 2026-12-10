@@ -89,6 +89,7 @@ pub fn parse_pandoc_json(source: &str) -> Result<Document, PandocError> {
     document.source_map = source_map;
     document.blocks = blocks;
     document.footnotes = builder.footnotes;
+    document.mark_title_heading();
     document.renumber();
     Ok(document)
 }

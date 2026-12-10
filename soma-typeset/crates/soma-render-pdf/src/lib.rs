@@ -1663,6 +1663,20 @@ fn paint_block(
                     );
                     painter.rule(rect[0], rect[1], rect[2], rect[3]);
                 }
+                if decorations.contains(Decorations::EMPHASIS_DOT) {
+                    let value = text.atom_text(block.node, atom.atom);
+                    let han = value.chars().filter(|c| soma_core::is_han(*c)).count();
+                    if han > 0 {
+                        let dot = (em / 10).max(1);
+                        let step = (atom.advance.0 / han as i32).max(1);
+                        let top = baseline + em / 5;
+                        painter.set_fill(atom_style.color.unwrap_or(0));
+                        for index in 0..han {
+                            let center = x + step * index as i32 + step / 2;
+                            painter.rule(center - dot / 2, page_height - top - dot, dot, dot);
+                        }
+                    }
+                }
             }
             if let Some(uri) = text.atom_link(block.node, atom.atom) {
                 let top = baseline - placed.line.ascent.0;

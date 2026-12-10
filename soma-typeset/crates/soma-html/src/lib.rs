@@ -208,6 +208,7 @@ pub fn parse_html_with_meta(source: &str, meta: DocumentMeta) -> Document {
     build_blocks(&nodes, &mut blocks);
     let mut document = Document::new(meta);
     document.blocks = blocks;
+    document.mark_title_heading();
     document.renumber();
     document
 }

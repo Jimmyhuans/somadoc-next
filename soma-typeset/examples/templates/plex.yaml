@@ -7,12 +7,13 @@
 # The reference is an article-class A4 page: one-inch margins, IBM Plex Sans SC
 # for text and Latin alike, \linespread{1.2} on a 12pt baseline, no first-line
 # indent, and a 14pt gap between paragraphs. Headings keep LaTeX's article
-# sizes, quotations are italic (the reference also draws a frame, which the
-# template model cannot express), and tables use booktabs' three rules.
+# sizes, quotations are set apart by a narrower measure and a smaller size
+# (the reference also draws a frame, which the template model cannot express;
+# italic remains for Latin), and tables use booktabs' three rules.
 #
 # Build with: scripts/plex.sh
 name: soma-plex
-version: 2
+version: 3
 
 page:
   size: A4
@@ -27,6 +28,9 @@ page:
 
 cover:
   master: cover
+  # Pin the colophon block to the bottom of the cover content box. The title,
+  # subtitle, author and date keep their flow positions above it.
+  colophon: bottom
 
 index:
   title: 索引
@@ -97,8 +101,9 @@ styles:
   #
   # Vertical rhythm: adjacent block margins add (no collapse), so a heading's
   # `space-before` is what it adds on top of the previous paragraph's 14pt
-  # skip. The levels below therefore step 30/24/20/16pt above and 20/12/8/6pt
-  # below; `pt` keeps the step stable across heading sizes (ADR-0128).
+  # skip. The levels below therefore step 42/28/22/18pt above and 28/12/8/6pt
+  # below; `pt` keeps the step stable across heading sizes (ADR-0128, with the
+  # H1 28/28 change from ADR-0136).
   - selector:
       element: heading
     declarations:
@@ -113,7 +118,7 @@ styles:
       element: heading
       level: 1
     declarations:
-      font-size: 14.4pt
+      font-size: 16pt
       align: center
       # An H1 is usually the document's overall title: give it air both
       # above and below so it separates from the page edge and from the
@@ -121,20 +126,33 @@ styles:
       space-before: 28pt
       space-after: 28pt
 
+  # A Markdown/HTML document without cover metadata carries its title as the
+  # leading H1 (`Document::mark_title_heading`). Give that one a document-title
+  # size; later H1s remain section headings at 16pt.
+  - selector:
+      element: heading
+      role: title
+    declarations:
+      font-size: 20pt
+      space-before: 28pt
+      # 24pt, not the section H1's 28pt: capabilities.md has no cover and its
+      # leading H1 is the title; a 28pt gap spills it onto a third page.
+      space-after: 24pt
+
   - selector:
       element: heading
       level: 2
     declarations:
-      font-size: 12pt
-      space-before: 10pt
+      font-size: 13pt
+      space-before: 14pt
       space-after: 12pt
 
   - selector:
       element: heading
       level: 3
     declarations:
-      font-size: 11pt
-      space-before: 6pt
+      font-size: 11.5pt
+      space-before: 8pt
       space-after: 8pt
 
   - selector:
@@ -142,8 +160,8 @@ styles:
       level: 4
     declarations:
       font-size: 10.5pt
-      slant: italic
-      space-before: 2pt
+      weight: bold
+      space-before: 4pt
       space-after: 6pt
 
   - selector:
@@ -151,6 +169,9 @@ styles:
     declarations:
       weight: bold
 
+  # Latin emphasis is italic; CJK emphasis gets a 着重号 dot from the layout
+  # (the renderer skips non-Han atoms). Plex SC has no italic face, so the
+  # dot is what makes `*强调*` visible in Chinese.
   - selector:
       element: emphasis
     declarations:
@@ -176,15 +197,21 @@ styles:
       space-before: 0.35em
 
   # The reference renews `quote` as framed + italic. The template model has no
-  # border or background, so indentation and italic carry the same signal.
-  # The block's own margins act as the outer margin of its paragraphs: the
-  # last quoted paragraph's 6pt skip does not survive as a 6pt gap below.
+  # border, so a narrower measure and a smaller size carry the signal; italic
+  # remains for Latin. The block's own margins act as the outer margin of its
+  # paragraphs: the last quoted paragraph's 6pt skip does not survive as a 6pt
+  # gap below.
   - selector:
       element: blockQuote
     declarations:
-      indent-left: 1.5em
-      indent-right: 1.5em
+      indent-left: 2em
+      indent-right: 2em
+      font-size: 9.5pt
+      line-height: 1.55
       first-indent: 0
+      color: "#333333"
+      # Italic is kept for Latin quotations; Plex SC has no italic face, so a
+      # CJK quote is signalled by the narrower measure and smaller size.
       slant: italic
       space-before: 0pt
       space-after: 14pt
@@ -214,6 +241,7 @@ styles:
       element: list
       within: listItem
     declarations:
+      indent-left: 1em
       space-before: 0pt
       space-after: 6pt
 
@@ -259,7 +287,7 @@ styles:
     declarations:
       family: mono
       font-size: 8.75pt
-      color: "#6e6b5e"
+      color: "#555555"
 
   # \small captions, centred. The figure has no margin of its own, so the
   # caption owns both the 6pt above it and the 14pt below itself.
@@ -305,6 +333,15 @@ styles:
       space-before: 0.15em
       space-after: 0.15em
 
+  # Header rows are marked `role: header` by `Row::new`, so a template can
+  # style them without a separate element. Bold only: the cell size and row
+  # height stay put, and the 0.6pt header rule still does the separating.
+  - selector:
+      element: row
+      role: header
+    declarations:
+      weight: bold
+
   # hyperref uses black for internal links; leave links in the text colour.
   # Formula sizes keep the project's optical compensation for the math face.
   - selector:
@@ -331,10 +368,13 @@ styles:
       align: center
 
   # A rule separates two paragraphs; the 14pt on either side is the body
-  # rhythm, so the hairline never touches the text it divides.
+  # rhythm, so the hairline never touches the text it divides. `rule-width`
+  # is the rule box's thickness; the colour is the ink colour (ADR-0137).
   - selector:
       element: thematicBreak
     declarations:
+      rule-width: 0.5pt
+      color: "#333333"
       space-before: 0pt
       space-after: 14pt
 
@@ -364,7 +404,7 @@ styles:
   - selector:
       element: indexTitle
     declarations:
-      font-size: 15pt
+      font-size: 16pt
       weight: bold
       align: center
       space-after: 1.4em
@@ -380,7 +420,7 @@ styles:
       weight: bold
       line-height: 1.25
       align: center
-      space-before: 34mm
+      space-before: 40mm
       space-after: 5mm
 
   - selector:
@@ -390,7 +430,7 @@ styles:
       line-height: 1.5
       align: center
       color: "#3c3c3c"
-      space-after: 20mm
+      space-after: 28mm
 
   - selector:
       element: coverAuthor
@@ -406,9 +446,9 @@ styles:
       align: center
       color: "#555555"
 
-  # The colophon sits under the author/date as a quiet closing block: a 40%
-  # hairline and muted centred lines. Without these the block inherits the
-  # body's left alignment and collides with the author line.
+  # The colophon is a quiet closing block pinned to the bottom of the cover
+  # content box (`cover.colophon: bottom`): a 40% hairline and muted centred
+  # lines. Without these the block inherits the body's left alignment.
   - selector:
       element: coverColophon
     declarations:
@@ -423,5 +463,6 @@ styles:
       element: coverColophonRule
     declarations:
       color: "#b3b3b3"
-      space-before: 12mm
+      # Ignored when `cover.colophon: bottom`; kept at 0 for the flow fallback.
+      space-before: 0mm
       space-after: 0.8em

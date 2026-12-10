@@ -717,7 +717,39 @@ fn plex_reference_template_matches_the_pandoc_design() {
     assert_eq!(
         declaration("heading", Some(1), Property::FontSize),
         Some(&PropertyValue::Length(soma_template::LengthSpec::new(
-            Rational::new(72, 5).expect("14.4pt"),
+            Rational::new(16, 1).expect("16pt"),
+            Unit::Pt
+        )))
+    );
+    assert_eq!(
+        declaration("heading", Some(2), Property::FontSize),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(13, 1).expect("13pt"),
+            Unit::Pt
+        )))
+    );
+    assert_eq!(
+        declaration("heading", Some(4), Property::Weight),
+        Some(&PropertyValue::Weight(soma_template::FontWeight::Bold))
+    );
+    assert_eq!(
+        declaration("blockQuote", None, Property::FontSize),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(19, 2).expect("9.5pt"),
+            Unit::Pt
+        )))
+    );
+    assert_eq!(
+        declaration("thematicBreak", None, Property::RuleWidth),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(1, 2).expect("0.5pt"),
+            Unit::Pt
+        )))
+    );
+    assert_eq!(
+        declaration("indexTitle", None, Property::FontSize),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(16, 1).expect("16pt"),
             Unit::Pt
         )))
     );

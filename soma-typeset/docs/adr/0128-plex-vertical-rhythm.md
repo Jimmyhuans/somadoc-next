@@ -53,7 +53,9 @@ in isolation.
    | H5/H6 (generic) | 12pt | 26pt | 6pt |
 
    The level sizes stay as in ADR-0126 (14.4/12/11/10.5pt); H1 stays centred
-   (ADR-0127).
+   (ADR-0127). **Superseded in part:** ADR-0136 changed H1 to 28/28, and
+   ADR-0137 changed the scale to 16/13/11.5/10.5 and the totals to
+   42/28/22/18 above and 28/12/8/6 below.
 3. **Give every display block a 14pt bottom margin and no top margin of its
    own.** A preceding paragraph already supplies 14pt, so a zero `space-before`
    yields the body rhythm instead of a doubled gap. Lists, quotations, code

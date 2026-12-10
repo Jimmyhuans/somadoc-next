@@ -139,7 +139,9 @@ fn write_template(out: &mut impl Write, template: &Template) -> fmt::Result {
         Some(cover) => {
             out.write_str("{\"master\":")?;
             write_opt_string(out, cover.master.as_deref())?;
-            out.write_char('}')?;
+            out.write_str(",\"colophon\":\"")?;
+            out.write_str(cover.colophon.as_str())?;
+            out.write_str("\"}")?;
         }
         None => out.write_str("null")?,
     }
@@ -445,7 +447,9 @@ fn write_style(out: &mut impl Write, styled: &StyledDoc) -> fmt::Result {
         Some(cover) => {
             out.write_str("{\"master\":")?;
             write_opt_string(out, cover.master.as_deref())?;
-            out.write_char('}')?;
+            out.write_str(",\"colophon\":\"")?;
+            out.write_str(cover.colophon.as_str())?;
+            out.write_str("\"}")?;
         }
         None => out.write_str("null")?,
     }

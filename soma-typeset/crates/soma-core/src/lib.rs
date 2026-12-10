@@ -39,3 +39,14 @@ pub use params::{
 pub use result::{AtomBox, BreakerKind, CjkLatinAdjust, FallbackStage, LayoutResult, Line};
 pub use units::{Cost, Width, UNITS_PER_EM};
 pub use vertical::VerticalParams;
+
+/// Han characters that can carry a text-emphasis mark.
+///
+/// This is the CJK ideograph blocks only: punctuation and kana share the
+/// broader `soma_rules::is_cjk` range but do not take 着重号.
+pub fn is_han(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F
+    )
+}

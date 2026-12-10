@@ -39,7 +39,7 @@ use soma_core::{
     Breakability, Cost, Decorations, FallbackStage, Line, Metrics, Paragraph, ParagraphStyle,
     PunctClass, StyleId, SyntaxClass, VerticalParams as KernelVerticalParams, Width,
 };
-use soma_doc::{Block, Document, Inline, NodeId};
+use soma_doc::{Block, CellAlign, Document, Inline, NodeId};
 use soma_rules::{
     is_full_width_punct, pair_gap, paragraph_from_code_line, paragraph_from_spans,
     paragraph_from_text, punct_shrink_budget, InlineSpan, RuleError, SpanKind,
@@ -103,6 +103,7 @@ pub const FOOTNOTE_MARKER_TEXT: &str = "\u{e000}";
 pub const FOOTNOTE_RULE_THICKNESS: Width = Width::from_em_frac(1, 32);
 /// Space between that rule and the first footnote line.
 pub const FOOTNOTE_RULE_GAP: Width = Width::from_em_frac(1, 4);
+
 /// Width of the footnote rule, as a fraction of the content width.
 pub fn footnote_rule_width(content_width: Width) -> Width {
     Width(content_width.0 / 3)
@@ -1017,6 +1018,7 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
         note_index_terms: note_index_terms(doc),
         pending_ruby: Vec::new(),
         suppress_hang: false,
+        align_override: None,
         defer_index: false,
         index_entries: index.to_vec(),
         last_line_short: false,
@@ -1888,6 +1890,10 @@ struct Builder<'a> {
     pending_ruby: Vec<String>,
     /// Set while compiling a description term: no marker, no hanging indent.
     suppress_hang: bool,
+    /// Column alignment for table cells. `Column.align` is a source-level
+    /// semantic hint (GFM `:---:` etc.); when it is not `Default` it overrides
+    /// the template's generic cell `align`.
+    align_override: Option<Align>,
     /// While compiling a table cell the flow item is not known yet, so the
     /// markers stay in `pending_index` until the table has been placed.
     defer_index: bool,
@@ -2279,14 +2285,31 @@ impl Builder<'_> {
                             let mut cell_items = Vec::new();
                             let saved = self.content_width;
                             self.content_width = width;
+                            // A column's alignment is a source-level hint. It
+                            // overrides the template's generic cell `align`;
+                            // `Default` keeps the template value.
+                            let column_align = node
+                                .columns
+                                .get(column)
+                                .map(|column| column.align)
+                                .unwrap_or(CellAlign::Default);
+                            let saved_align = self.align_override;
+                            self.align_override = match column_align {
+                                CellAlign::Default => saved_align,
+                                CellAlign::Left => Some(Align::Left),
+                                CellAlign::Center => Some(Align::Center),
+                                CellAlign::Right => Some(Align::Right),
+                            };
                             // A cell's blocks are not flow items, so their
                             // markers wait for the table item to exist.
-                            self.flow_into(
+                            let flow = self.flow_into(
                                 &cell.blocks,
                                 cell_style,
                                 &mut cell_items,
                                 collect_index,
-                            )?;
+                            );
+                            self.align_override = saved_align;
+                            flow?;
                             self.content_width = saved;
 
                             let mut blocks = Vec::new();
@@ -2700,10 +2723,12 @@ impl Builder<'_> {
                 Block::ThematicBreak(node) => {
                     let style = self.style(node.meta.id, fallback);
                     let computed = self.computed(style);
-                    let height = computed
-                        .line_height
-                        .scale(1, 2)
-                        .max(Width::from_em_frac(1, 8));
+                    let height = computed.rule_width.unwrap_or_else(|| {
+                        computed
+                            .line_height
+                            .scale(1, 2)
+                            .max(Width::from_em_frac(1, 8))
+                    });
                     items.push(FlowItem {
                         blocks: vec![PlacedBlock {
                             node: node.meta.id,
@@ -2895,6 +2920,7 @@ impl Builder<'_> {
         } else {
             Width(computed.first_indent.0.max(0))
         };
+        let align = self.align_override.unwrap_or(computed.align);
         let paragraph_style = ParagraphStyle {
             width: inner,
             first_indent,
@@ -2903,7 +2929,7 @@ impl Builder<'_> {
             line_height: computed.line_height,
             // The kernel only justifies or flushes left; centering and
             // right-alignment are applied to the finished lines below.
-            align: kernel_align(computed.align),
+            align: kernel_align(align),
         };
 
         let mut spans: Vec<OwnedSpan> = Vec::new();
@@ -2985,7 +3011,7 @@ impl Builder<'_> {
         let object_metrics = math::ObjectMetrics::new(self.metrics, &objects);
         let mut result = break_paragraph(&paragraph, &object_metrics, self.engine)
             .map_err(|_| LayoutError::new(Some(node), "line breaking failed"))?;
-        align_lines(&mut result.lines, computed.align);
+        align_lines(&mut result.lines, align);
         if let (Some(first), Some(content), Some(marker_width)) =
             (result.lines.first_mut(), marker_content, hang_override)
         {
@@ -3295,13 +3321,25 @@ impl Builder<'_> {
                     objects,
                 ),
                 Inline::Strong(node)
-                | Inline::Emphasis(node)
                 | Inline::SmallCaps(node)
                 | Inline::Superscript(node)
                 | Inline::Subscript(node) => self.collect(
                     &node.children,
                     style,
                     decor,
+                    link,
+                    out,
+                    footnotes,
+                    marker_notes,
+                    objects,
+                ),
+                // Chinese emphasis is a dot under each Han character, not an
+                // italic face. The renderers ignore the bit on non-Han atoms,
+                // so Latin emphasis keeps its italic shape (ADR-0137).
+                Inline::Emphasis(node) => self.collect(
+                    &node.children,
+                    style,
+                    decor.union(Decorations::EMPHASIS_DOT),
                     link,
                     out,
                     footnotes,
@@ -3727,7 +3765,10 @@ impl Builder<'_> {
             .styled
             .cover()
             .cloned()
-            .unwrap_or(soma_template::CoverSpec { master: None });
+            .unwrap_or(soma_template::CoverSpec {
+                master: None,
+                colophon: soma_template::CoverColophon::Flow,
+            });
         let master = match spec.master.as_deref() {
             None | Some("default") => self.current_master,
             Some(name) => self
@@ -3779,19 +3820,30 @@ impl Builder<'_> {
         // metadata role. Keeping the project/version, the work and the
         // year/licence on separate lines avoids the uneven CJK/Latin spacing
         // of a single `a · 中文 · b · c` run.
+        //
+        // `cover.colophon: bottom` pins the block to the bottom of the content
+        // box. The fixed `space-before` on the rule is then a flow-only value;
+        // bottom placement uses the leftover space instead. If the title block
+        // leaves no room, fall back to flow so the two blocks never overlap.
         if let Some(colophon) = colophon {
             let rule_style = styles.colophon_rule;
             let rule = self.computed(rule_style);
             let rule_width = Width(self.content_width.0 * 2 / 5);
             let rule_height = Width::from_em_frac(1, 32);
-            y = y + rule.space_before;
+            let bottom = spec.colophon == soma_template::CoverColophon::Bottom;
+            let mut colophon_blocks = Vec::new();
+            let mut local_y = if bottom {
+                Width::ZERO
+            } else {
+                rule.space_before
+            };
             let node = self.generated_id();
-            blocks.push(PlacedBlock {
+            colophon_blocks.push(PlacedBlock {
                 node,
                 kind: BoxKind::Rule,
                 style: rule_style,
                 x: Width((self.content_width.0 - rule_width.0).max(0) / 2),
-                y,
+                y: local_y,
                 width: rule_width,
                 height: rule_height,
                 lines: Vec::new(),
@@ -3803,7 +3855,7 @@ impl Builder<'_> {
                 inline_math: Vec::new(),
                 ruby: Vec::new(),
             });
-            y = y + rule_height + rule.space_after;
+            local_y = local_y + rule_height + rule.space_after;
 
             for line in colophon.lines() {
                 let line = line.trim();
@@ -3821,11 +3873,28 @@ impl Builder<'_> {
                 // The rule already owns the block's top spacing; every
                 // colophon line sits on the same baseline grid.
                 for mut block in item.blocks {
-                    block.y = y;
-                    blocks.push(block);
+                    block.y = local_y;
+                    colophon_blocks.push(block);
                 }
-                y = y + item.height;
+                local_y = local_y + item.height;
             }
+
+            let start = if bottom {
+                let candidate = Width((self.page_height.0 - local_y.0).max(0));
+                // Keep the rule below the title block; otherwise flow.
+                if candidate.0 >= y.0 {
+                    candidate
+                } else {
+                    y
+                }
+            } else {
+                y
+            };
+            for mut block in colophon_blocks {
+                block.y = Width(block.y.0 + start.0);
+                blocks.push(block);
+            }
+            y = Width(y.0.max(start.0 + local_y.0));
         }
 
         if blocks.is_empty() {

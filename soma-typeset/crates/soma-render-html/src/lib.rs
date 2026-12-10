@@ -349,6 +349,13 @@ fn render_block(
             } else {
                 ""
             };
+            let emphasis = if decorations.contains(soma_core::Decorations::EMPHASIS_DOT)
+                && atom_text.chars().any(soma_core::is_han)
+            {
+                "text-emphasis:dot;text-emphasis-position:under;"
+            } else {
+                ""
+            };
             let syntax = text
                 .atom_syntax(block.node, atom.atom)
                 .and_then(|class| styles.syntax_color(class))
@@ -380,13 +387,14 @@ fn render_block(
             // references (docs/capabilities.md). The PDF carries them as
             // annotations, where a reader can act on them.
             html.push_str(&format!(
-                "<span class=\"atom\" data-node=\"{}\" data-atom=\"{}\" style=\"left:{};top:{};{}{}{}\">{}{}</span>\n",
+                "<span class=\"atom\" data-node=\"{}\" data-atom=\"{}\" style=\"left:{};top:{};{}{}{}{}\">{}{}</span>\n",
                 block.node.0,
                 atom.atom,
                 pct(atom.x.0, block_frame.width),
                 pct(placed.y.0, block_frame.height),
                 font,
                 decoration,
+                emphasis,
                 syntax,
                 body,
                 ""

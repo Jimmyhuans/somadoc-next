@@ -146,6 +146,7 @@ pub fn parse_latex_with_meta(source: &str, mut meta: DocumentMeta) -> Document {
     let mut document = Document::new(meta);
     document.blocks = blocks;
     document.footnotes = footnotes;
+    document.mark_title_heading();
     document.renumber();
     document
 }

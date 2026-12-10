@@ -3,16 +3,17 @@
 mod common;
 
 use common::{document, engine, metrics, paragraph, paragraph_with, styled, text, TIGHT};
-use soma_core::{LineMetrics, Metrics, StyleId, SyntheticMetrics, Width};
+use soma_core::{Decorations, LineMetrics, Metrics, StyleId, SyntheticMetrics, Width};
 use soma_doc::block::{
     BlockQuote, Cell, CodeBlock, Column, Figure, List, ListItem, MathBlock, Paragraph, RawBlock,
     Row, Table, ThematicBreak,
 };
-use soma_doc::inline::{FootnoteRef, Image};
+use soma_doc::inline::{Container, FootnoteRef, Image, Inline};
 use soma_doc::meta::ImageRef;
 use soma_doc::node::NodeMeta;
-use soma_doc::{Block, CellAlign, FootnoteDef};
+use soma_doc::{Block, CellAlign, Document, FootnoteDef};
 use soma_layout::{layout, BoxKind, TextSource, FOOTNOTE_MARKER};
+use soma_template::FontWeight;
 
 const CODE_PANEL: &str = r##"
 name: code-panel
@@ -40,6 +41,150 @@ styles:
       padding-left: 3em
       padding-bottom: 2em
 "##;
+
+const TABLE_ALIGN: &str = r##"
+name: table-align
+page:
+  size: custom
+  width: 100mm
+  height: 60mm
+  margin: 4mm
+table:
+  width: justify
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10pt
+      line-height: 1.2
+      align: justify
+  - selector:
+      element: paragraph
+      within: cell
+    declarations:
+      first-indent: 0
+      align: left
+  - selector:
+      element: row
+      role: header
+    declarations:
+      weight: bold
+"##;
+
+fn cell(value: &str) -> Cell {
+    Cell::new(
+        NodeMeta::synthesized(),
+        vec![Block::Paragraph(Paragraph::new(
+            NodeMeta::synthesized(),
+            vec![text(value)],
+        ))],
+    )
+}
+
+fn aligned_table() -> Document {
+    let columns = vec![
+        Column::new(NodeMeta::synthesized(), CellAlign::Left),
+        Column::new(NodeMeta::synthesized(), CellAlign::Center),
+        Column::new(NodeMeta::synthesized(), CellAlign::Right),
+    ];
+    let header = Row::new(
+        NodeMeta::synthesized(),
+        true,
+        vec![cell("左"), cell("中"), cell("右")],
+    );
+    let body = Row::new(
+        NodeMeta::synthesized(),
+        false,
+        vec![cell("甲"), cell("乙"), cell("丙")],
+    );
+    document(vec![Block::Table(Table::new(
+        NodeMeta::synthesized(),
+        columns,
+        vec![header, body],
+    ))])
+}
+
+#[test]
+fn a_header_row_gets_the_header_role_and_weight() {
+    let doc = aligned_table();
+    let styled = styled(&doc, TABLE_ALIGN);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let cells: Vec<_> = layout.pages[0]
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BoxKind::TableCell)
+        .collect();
+    assert_eq!(cells.len(), 6, "three header and three body cells");
+
+    for block in &cells[..3] {
+        let style = styled
+            .style_of(block.node)
+            .and_then(|id| styled.table().get(id))
+            .expect("header cell style");
+        assert_eq!(style.weight, FontWeight::Bold);
+    }
+    for block in &cells[3..] {
+        let style = styled
+            .style_of(block.node)
+            .and_then(|id| styled.table().get(id))
+            .expect("body cell style");
+        assert_eq!(style.weight, FontWeight::Normal);
+    }
+}
+
+#[test]
+fn a_column_alignment_overrides_the_cell_default() {
+    let doc = aligned_table();
+    let styled = styled(&doc, TABLE_ALIGN);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let cells: Vec<_> = layout.pages[0]
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BoxKind::TableCell)
+        .collect();
+    assert_eq!(cells.len(), 6, "three header and three body cells");
+
+    let body = &cells[3..];
+    let left = &body[0];
+    let center = &body[1];
+    let right = &body[2];
+    let left_box = left.lines[0].line.boxes[0];
+    let center_box = center.lines[0].line.boxes[0];
+    let right_box = right.lines[0].line.boxes[0];
+
+    assert_eq!(left_box.x, Width::ZERO, "left column starts at zero");
+    assert!(center_box.x.0 > 0, "centre column is inset");
+    assert!(
+        right_box.x.0 > center_box.x.0,
+        "right column is inset further"
+    );
+    assert!(
+        right_box.x.0 + right_box.advance.0 <= right.width.0,
+        "right-aligned glyph stays inside the cell"
+    );
+}
+
+#[test]
+fn cjk_emphasis_carries_the_dot_decoration() {
+    let doc = document(vec![Block::Paragraph(Paragraph::new(
+        NodeMeta::synthesized(),
+        vec![Inline::Emphasis(Container::new(
+            NodeMeta::synthesized(),
+            vec![text("汉")],
+        ))],
+    ))]);
+    let styled = styled(&doc, TIGHT);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = &layout.pages[0].blocks[0];
+
+    assert!(
+        layout
+            .text
+            .atom_decorations(block.node, 0)
+            .contains(Decorations::EMPHASIS_DOT),
+        "Han emphasis is marked for the renderer"
+    );
+}
 
 #[test]
 fn code_panel_padding_is_part_of_the_block_box() {

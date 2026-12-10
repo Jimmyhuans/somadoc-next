@@ -110,6 +110,9 @@ pub struct ComputedStyle {
     pub hanging_cap: Width,
     /// Snap line boxes to a baseline grid. Zero disables the grid.
     pub baseline_grid: Width,
+    /// Thickness of a rule box (currently the thematic break). `None` keeps
+    /// the layout's line-height-derived default.
+    pub rule_width: Option<Width>,
     pub align: Align,
     pub family: Option<String>,
     /// Packed `0xRRGGBB`.
@@ -149,6 +152,7 @@ impl ComputedStyle {
             hanging_punctuation: false,
             hanging_cap: Width::from_em_frac(1, 2),
             baseline_grid: Width::ZERO,
+            rule_width: None,
             align: Align::Justify,
             family: None,
             color: None,
@@ -1089,7 +1093,7 @@ impl Resolver<'_> {
 
 /// Fixed application order: `font-size` first, then `line-height`, then the
 /// remaining properties. This makes the result independent of YAML key order.
-const PROPERTY_ORDER: [Property; 31] = [
+const PROPERTY_ORDER: [Property; 32] = [
     Property::FontSize,
     Property::LineHeight,
     Property::FirstIndent,
@@ -1105,6 +1109,7 @@ const PROPERTY_ORDER: [Property; 31] = [
     Property::WidowLines,
     Property::OrphanLines,
     Property::BaselineGrid,
+    Property::RuleWidth,
     Property::Background,
     Property::PaddingTop,
     Property::PaddingRight,
@@ -1182,6 +1187,9 @@ fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, b
         }
         (Property::BaselineGrid, PropertyValue::Length(length)) => {
             style.baseline_grid = length.resolve(font_size, body_pt);
+        }
+        (Property::RuleWidth, PropertyValue::Length(length)) => {
+            style.rule_width = Some(length.resolve(font_size, body_pt));
         }
         (Property::LineHeight, PropertyValue::LineHeight(spec)) => {
             style.line_height = spec.resolve(style.font_size, body_pt);

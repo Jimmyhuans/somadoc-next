@@ -414,12 +414,41 @@ impl IndexSort {
     }
 }
 
+/// How the cover's colophon block is positioned vertically.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CoverColophon {
+    /// Follow the title/author block in normal flow.
+    #[default]
+    Flow,
+    /// Pin the block to the bottom of the cover content box.
+    Bottom,
+}
+
+impl CoverColophon {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Flow => "flow",
+            Self::Bottom => "bottom",
+        }
+    }
+
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "flow" => Some(Self::Flow),
+            "bottom" => Some(Self::Bottom),
+            _ => None,
+        }
+    }
+}
+
 /// Cover page settings. The *content* comes from the document metadata; the
 /// template decides that a cover exists and which master draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoverSpec {
     /// Page master for the cover page; `default` is the document master.
     pub master: Option<String>,
+    /// Colophon placement: normal flow or pinned to the content bottom.
+    pub colophon: CoverColophon,
 }
 
 /// Footnote settings.
@@ -686,6 +715,7 @@ pub enum Property {
     HangingPunctuation,
     HangingCap,
     BaselineGrid,
+    RuleWidth,
     Align,
     Family,
     Color,
@@ -722,6 +752,7 @@ impl Property {
             Self::HangingPunctuation => "hanging-punctuation",
             Self::HangingCap => "hanging-cap",
             Self::BaselineGrid => "baseline-grid",
+            Self::RuleWidth => "rule-width",
             Self::Align => "align",
             Self::Family => "family",
             Self::Color => "color",
@@ -758,6 +789,7 @@ impl Property {
             "hanging-punctuation" => Self::HangingPunctuation,
             "hanging-cap" => Self::HangingCap,
             "baseline-grid" => Self::BaselineGrid,
+            "rule-width" => Self::RuleWidth,
             "align" => Self::Align,
             "family" => Self::Family,
             "color" => Self::Color,
@@ -898,7 +930,10 @@ fn template_from_value(root: &Value) -> Result<Template, TemplateError> {
     let cover = match fields.optional("cover") {
         Some(value) if !value.is_null() => Some(parse_cover(value, "cover")?),
         // `cover:` with an empty value still asks for a cover page.
-        Some(_) => Some(CoverSpec { master: None }),
+        Some(_) => Some(CoverSpec {
+            master: None,
+            colophon: CoverColophon::Flow,
+        }),
         None => None,
     };
     let table = match fields.optional("table") {
@@ -1219,9 +1254,14 @@ fn parse_index(value: &Value, path: &str) -> Result<IndexSpec, TemplateError> {
 
 fn parse_cover(value: &Value, path: &str) -> Result<CoverSpec, TemplateError> {
     let fields = Fields::new(value, path)?;
-    fields.reject_unknown(&["master"])?;
+    fields.reject_unknown(&["master", "colophon"])?;
     let master = fields.optional_str("master")?;
-    Ok(CoverSpec { master })
+    let colophon = match fields.optional_str("colophon")? {
+        Some(text) => CoverColophon::parse(&text)
+            .ok_or_else(|| fields.error("cover.colophon must be flow or bottom"))?,
+        None => CoverColophon::Flow,
+    };
+    Ok(CoverSpec { master, colophon })
 }
 
 fn parse_toc(value: &Value, path: &str) -> Result<TocSpec, TemplateError> {
@@ -1578,7 +1618,8 @@ fn parse_declaration(
         | Property::SpaceAfterPlus
         | Property::SpaceAfterMinus
         | Property::HangingCap
-        | Property::BaselineGrid => {
+        | Property::BaselineGrid
+        | Property::RuleWidth => {
             if let Some(length) = LengthSpec::parse(&text) {
                 PropertyValue::Length(length)
             } else if let Some(percent) = Percent::parse(&text) {

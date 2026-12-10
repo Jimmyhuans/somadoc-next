@@ -79,6 +79,25 @@ impl Document {
             .find(|definition| definition.label == label)
     }
 
+    /// Mark a leading level-1 heading as the document title.
+    ///
+    /// Markdown and HTML often carry the document title as `# Title` rather
+    /// than as metadata. When there is no cover, that leading heading is the
+    /// title, not a section; the `title` role lets a template give it a larger
+    /// size and more air without a positional selector. A document with cover
+    /// metadata leaves its headings untouched.
+    pub fn mark_title_heading(&mut self) {
+        if self.meta.cover.is_some() {
+            return;
+        }
+        let Some(Block::Heading(heading)) = self.blocks.first_mut() else {
+            return;
+        };
+        if heading.level == 1 && heading.meta.attrs.role.is_none() {
+            heading.meta.attrs.role = Some(String::from("title"));
+        }
+    }
+
     /// Assign node ids in a deterministic pre-order walk, starting at 1.
     ///
     /// Traversal order is part of the contract because ids appear in canonical

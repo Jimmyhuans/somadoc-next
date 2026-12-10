@@ -2,6 +2,15 @@
 
 ## Unreleased — 2026-12-10
 
+- The Plex default template now has a 16/13/11.5/10.5 pt heading scale with
+  42/28/22/18 pt above and 28/12/8/6 pt below, a 20 pt document-title role for
+  a leading H1, a 0.5 pt `thematicBreak` (`rule-width`), 2 em CJK quotations at
+  9.5 pt, a bottom-anchored cover colophon, and a 16 pt index title (ADR-0137).
+- Table header rows carry `role: header` and can be styled with a `row`
+  selector; the Plex template makes them bold. GFM/HTML column alignment is
+  consumed by layout, so `:---`/`:---:`/`---:` cells align as authored.
+- CJK emphasis now draws a 着重号 dot under each Han character in PDF, SVG and
+  HTML; Latin emphasis keeps its italic shape (ADR-0137).
 - Table columns now water-fill: a short status column keeps its measured
   width while a long prose column shares the remainder, instead of the prose
   column taking almost the whole measure and hyphenating `supported`

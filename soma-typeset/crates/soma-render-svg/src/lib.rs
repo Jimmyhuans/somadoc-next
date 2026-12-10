@@ -417,6 +417,30 @@ fn render_block_body(
                 color(syntax.or(effective.color)),
                 escape(&drawn)
             ));
+            // Text emphasis (着重号): a dot under each Han character. Latin
+            // atoms keep their italic shape and are skipped.
+            if decorations.contains(soma_core::Decorations::EMPHASIS_DOT) {
+                let han = atom_text.chars().filter(|c| soma_core::is_han(*c)).count();
+                if han > 0 {
+                    let em = font_size.0;
+                    let dot = (em / 10).max(1);
+                    let step = (atom.advance.0 / han as i32).max(1);
+                    let top = y + em / 5;
+                    for index in 0..han {
+                        let center = x + step * index as i32 + step / 2;
+                        out.push_str(&format!(
+                            "<rect data-page=\"{page}\" data-node=\"{}\" data-atom=\"{}\" data-emphasis=\"1\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
+                            block.node.0,
+                            atom.atom,
+                            units(Width(center - dot / 2)),
+                            units(Width(top)),
+                            units(Width(dot)),
+                            units(Width(dot)),
+                            color(effective.color)
+                        ));
+                    }
+                }
+            }
             // Ruby: a second text element, centred on the base and raised by
             // the shift the layout reserved (ADR-0060).
             if let Some(note) = block.ruby.iter().find(|note| note.atom == atom.atom) {

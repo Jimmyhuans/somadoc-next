@@ -24,10 +24,10 @@ const BOOK: &str = include_str!(concat!(
 #[test]
 fn reference_templates_keep_their_canonical_hashes() {
     let plex = parse_template(PLEX).expect("plex reference template");
-    assert_eq!(plex.template_hash().0, 2_628_607_406_088_521_644);
-    assert_eq!(plex.canonical_json().len(), 16_011);
+    assert_eq!(plex.template_hash().0, 5_876_077_896_111_716_750);
+    assert_eq!(plex.canonical_json().len(), 16_991);
 
     let book = parse_template(BOOK).expect("book reference template");
-    assert_eq!(book.template_hash().0, 7_030_938_944_742_483_205);
-    assert_eq!(book.canonical_json().len(), 9_538);
+    assert_eq!(book.template_hash().0, 9_056_451_775_663_513_041);
+    assert_eq!(book.canonical_json().len(), 9_556);
 }

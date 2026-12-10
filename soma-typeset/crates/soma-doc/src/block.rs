@@ -428,7 +428,13 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn new(meta: NodeMeta, header: bool, cells: Vec<Cell>) -> Self {
+    pub fn new(mut meta: NodeMeta, header: bool, cells: Vec<Cell>) -> Self {
+        // The header flag is structural; the role is the style hook. Keeping
+        // both in DocIR means a template can target the header row without a
+        // new element, while canonical output still records the distinction.
+        if header && meta.attrs.role.is_none() {
+            meta.attrs.role = Some(String::from("header"));
+        }
         Self {
             meta,
             header,

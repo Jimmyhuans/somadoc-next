@@ -137,6 +137,9 @@ impl Decorations {
     pub const NONE: Self = Self(0);
     pub const UNDERLINE: Self = Self(1);
     pub const STRIKETHROUGH: Self = Self(2);
+    /// Draw a text-emphasis dot under Han characters. The renderer ignores
+    /// the bit on Latin atoms, so `*emphasis*` keeps its italic shape there.
+    pub const EMPHASIS_DOT: Self = Self(4);
 
     pub const fn empty() -> Self {
         Self(0)
