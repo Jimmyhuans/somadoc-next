@@ -14,7 +14,10 @@
 - The Studio proof recomputes its fit zoom when the source/proof splitter or a
   pane visibility toggles; S3 checks that a drag narrows the page slot.
 - The CLI reflows `docs/capabilities.md` in two pages with intact columns; the
-  Plex reference-template hash moves with the cell padding.
+  Plex reference-template hash moves with the cell padding and title rhythm.
+- The Plex H1 now has 28 pt above and below, and list items get 0.2 em before,
+  so a document title and a numbered or bulleted run read as separate units
+  (ADR-0136).
 
 - PDF TrueType subsets now compact glyph ids and carry a `CIDToGIDMap` stream
   (ADR-0132 follow-up). The Plex comparison sample drops from 276 KB to

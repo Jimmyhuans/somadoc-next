@@ -115,8 +115,11 @@ styles:
     declarations:
       font-size: 14.4pt
       align: center
-      space-before: 16pt
-      space-after: 20pt
+      # An H1 is usually the document's overall title: give it air both
+      # above and below so it separates from the page edge and from the
+      # first paragraph.
+      space-before: 28pt
+      space-after: 28pt
 
   - selector:
       element: heading
@@ -224,6 +227,10 @@ styles:
       within: listItem
     declarations:
       first-indent: -1.2em
+      # Items are separate thoughts: 0.2 em above each item keeps a numbered
+      # or bulleted run from reading as one dense block. Wrapped lines keep
+      # the normal line height.
+      space-before: 0.2em
       space-after: 0
 
   # The Rust book code panel: a #f6f7f6 field, a real monospace face, no

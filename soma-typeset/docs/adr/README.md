@@ -153,6 +153,7 @@ only).
 | [0133](0133-flatten-cff-subroutines.md) | Flatten retained CFF charstrings, drop local/global subrs and copy private dicts without `Subrs`; verbatim fallback | Accepted |
 | [0134](0134-pandoc-json-frontend.md) | Add a `no_std` Pandoc JSON front end (`soma-pandoc`) and select it for `.json` / `--from pandoc-json` | Accepted |
 | [0135](0135-table-and-hanging-marker-box-model.md) | Water-fill natural table columns, count cell margins in row height, skip left trim on hanging first lines, and refit proof on splitter drag | Accepted |
+| [0136](0136-plex-title-and-list-rhythm.md) | Give the Plex H1 28 pt above/below and list items 0.2 em before, so a title and a list read as separate units | Accepted |
 
 ## Rules
 
