@@ -282,10 +282,11 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 `background` 与四个 `padding-*` 是普通声明，不限于代码块，但第一个使用者是
 `element: codeBlock`。布局在分页前就计算出面板高度：
 
-- 面板宽度 = 版心宽度；
+- 面板宽度 = 版心宽度 − `indent-left` − `indent-right`，面板按这两个对称缩进居中；
 - 面板高度 = `padding-top` + 可选语言标签行 + 各行行高 + `padding-bottom`；
 - 每行 `y` 从 `padding-top` 起算，每个字形的 `x` 右移 `padding-left`；
-- 代码行不换行；过长命令从行尾溢出，而不是被拆成不可复制的两段。
+- 代码在面板内左对齐，按面板内宽在空格处换行；一个比面板还宽的不可断 token
+  仍走 emergency/overfull，不会把整篇文档打断。
 - `codeBlock` 的 `code-label: true` 在右上角画围栏 info string 的大写标签；
   标签样式是 `element: codeLabel`（Plex：7.5pt / 1.2 / 0.08em / `#666`），
   不参与代码断行，也不改变代码行的起点。`text` / `plain` 不画。

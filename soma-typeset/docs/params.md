@@ -329,7 +329,7 @@ pub struct ParamError {
 
 ```json
 {
-  "modelVersion": 7,
+  "modelVersion": 8,
   "preset": "default-v1",
   "metricsVersion": 2,
   "rulesVersion": 9,

@@ -42,6 +42,31 @@ styles:
       padding-bottom: 2em
 "##;
 
+const CODE_CENTRED: &str = r##"
+name: code-centred
+page:
+  size: custom
+  width: 100mm
+  height: 80mm
+  margin: 4mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.6
+  - selector:
+      element: codeBlock
+    declarations:
+      font-size: 8pt
+      line-height: 1.4
+      align: left
+      indent-left: 2em
+      indent-right: 2em
+      padding-left: 1em
+      padding-right: 1em
+"##;
+
 const CODE_LABEL: &str = r##"
 name: code-label
 page:
@@ -280,6 +305,83 @@ fn code_panel_padding_is_part_of_the_block_box() {
     assert_eq!(block.lines[1].y, pad_top + line_height);
     assert_eq!(block.lines[0].line.boxes[0].x, pad_left);
     assert_eq!(style.background, Some(0xf6f7f6));
+}
+
+#[test]
+fn a_centred_code_panel_wraps_long_lines_and_keeps_text_left_aligned() {
+    let long = "fn build_report(document: &Document, template: &Template, metrics: &dyn Metrics, engine: &BreakConfig) -> Result<LayoutResult, LayoutError> { let styled = resolve(document, template)?; layout(document, &styled, metrics, engine) }";
+    let doc = document(vec![Block::CodeBlock(CodeBlock::new(
+        NodeMeta::synthesized(),
+        Some("rust".into()),
+        long,
+    ))]);
+    let styled = styled(&doc, CODE_CENTRED);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = &layout.pages[0].blocks[0];
+    let content_width = styled.page().content_width();
+    let style = styled
+        .style_of(block.node)
+        .and_then(|id| styled.table().get(id))
+        .expect("code style");
+
+    assert!(block.x.0 > 0, "the panel is inset from the left edge");
+    assert_eq!(
+        block.x.0 * 2 + block.width.0,
+        content_width.0,
+        "equal insets centre the panel"
+    );
+    assert!(
+        block.lines.len() > 1,
+        "a long code line is re-broken at the panel width"
+    );
+    for placed in &block.lines {
+        assert_eq!(
+            placed.line.boxes[0].x, style.padding_left,
+            "each wrapped line starts at the left padding"
+        );
+    }
+}
+
+#[test]
+fn a_quote_centres_its_lines_within_the_indented_block() {
+    const QUOTE_CENTRE: &str = r##"
+name: quote-centre
+page:
+  size: custom
+  width: 100mm
+  height: 80mm
+  margin: 4mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.6
+  - selector:
+      element: blockQuote
+    declarations:
+      indent-left: 2em
+      indent-right: 2em
+      align: center
+  - selector:
+      element: paragraph
+      within: blockQuote
+    declarations:
+      first-indent: 0
+"##;
+
+    let doc = document(vec![Block::BlockQuote(BlockQuote::new(
+        NodeMeta::synthesized(),
+        vec![paragraph("引文")],
+    ))]);
+    let styled = styled(&doc, QUOTE_CENTRE);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = &layout.pages[0].blocks[0];
+
+    assert!(
+        block.lines[0].line.boxes[0].x > Width::ZERO,
+        "the line is centred"
+    );
 }
 
 #[test]

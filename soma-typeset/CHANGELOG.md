@@ -2,6 +2,13 @@
 
 ## Unreleased — 2026-12-10
 
+- Block quotes centre their text in the Plex default; the block keeps its
+  2 em insets, so the stanza itself sits on the page's optical axis.
+- Code panels are centred by equal 2 em insets. Code inside stays
+  left-aligned and now wraps at spaces at the panel's inner width; the old
+  full-measure, never-wrapping panel is gone. Left-aligned paragraphs use a
+  ragged line model, so a space-only code line can break without justification
+  (`modelVersion` 8, ADR-0144).
 - Quotes now breathe a third of an em on the outside and hug the sentence
   inside: `：“` opens up, `“这` stays tight, `。”` keeps the closing quote on
   the period, and `” 然` breathes again. A pair with a quote uses the tight

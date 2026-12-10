@@ -940,7 +940,8 @@ impl<'a> Shaped<'a> {
                 }
                 emergency = true;
                 cost += costs.emergency.0 as i64;
-            } else if end_kind == LineEnd::ParagraphEnd {
+            } else if end_kind == LineEnd::ParagraphEnd && self.paragraph.style.align != Align::Left
+            {
                 short_score = short_line_cost(
                     effective,
                     costs.short_last_threshold.0 as i64,
@@ -1116,6 +1117,11 @@ enum LineEnd {
     /// The last line of a forced segment that is not the paragraph end. It is
     /// not stretched and does not get `short_score`; `Line.forced_end` is set.
     ForcedEnd,
+    /// A non-final line of a left-aligned paragraph. It is ragged: it is not
+    /// stretched to the measure and carries no short-line charge. Code blocks
+    /// use this path so a long source line wraps at spaces instead of
+    /// overflowing the panel.
+    Ragged,
 }
 
 /// One independently broken run between forced boundaries.
@@ -1165,6 +1171,8 @@ fn end_kind(shaped: &Shaped<'_>, end: usize) -> LineEnd {
         LineEnd::ParagraphEnd
     } else if shaped.paragraph.boundaries[end - 1].breakable == Breakability::Forced {
         LineEnd::ForcedEnd
+    } else if shaped.paragraph.style.align == Align::Left {
+        LineEnd::Ragged
     } else {
         LineEnd::Justified
     }
@@ -1491,15 +1499,7 @@ fn greedy(
                 if local_end < len && !shaped.is_break_allowed(end, allow_forbidden) {
                     continue;
                 }
-                let kind = if local_end == len {
-                    if segment.is_paragraph_end {
-                        LineEnd::ParagraphEnd
-                    } else {
-                        LineEnd::ForcedEnd
-                    }
-                } else {
-                    LineEnd::Justified
-                };
+                let kind = end_kind(shaped, end);
                 if kind == LineEnd::Justified {
                     let k = local_end - local_start;
                     if k_min > k_max || k < k_min || k > k_max {
@@ -2006,6 +2006,40 @@ mod tests {
         // the Chinese comma.
         assert!(result.lines.iter().all(|line| line.end != 2));
         assert_eq!(result.lines.last().unwrap().end, 5);
+    }
+
+    #[test]
+    fn left_aligned_code_wraps_at_spaces() {
+        let source = "fn build_report(document: &Document, template: &Template, metrics: &dyn Metrics, engine: &BreakConfig) -> Result<LayoutResult, LayoutError> { layout(document, &styled, metrics, engine) }";
+        let mut atoms = Vec::new();
+        for (index, word) in source.split(' ').enumerate() {
+            if index > 0 {
+                atoms.push(atom(" ", AtomKind::Other, PunctClass::None));
+            }
+            atoms.push(atom(word, AtomKind::LatinRun, PunctClass::None));
+        }
+        let paragraph = Paragraph {
+            style: ParagraphStyle {
+                width: Width(83012),
+                first_indent: Width::ZERO,
+                hang: Width::ZERO,
+                tracking: Width::ZERO,
+                line_height: Width::from_em_frac(3, 2),
+                align: Align::Left,
+            },
+            atoms,
+            boundaries: (0..source.split(' ').count() * 2 - 2)
+                .map(|_| boundary(Breakability::Allowed, Glue::default()))
+                .collect(),
+        };
+        let result = break_paragraph_greedy(
+            &paragraph,
+            &SyntheticMetrics::default(),
+            &BreakConfig::default(),
+            GreedyMode::Furthest,
+        )
+        .expect("greedy break");
+        assert!(result.lines.len() > 1, "code wraps at spaces");
     }
 
     #[test]

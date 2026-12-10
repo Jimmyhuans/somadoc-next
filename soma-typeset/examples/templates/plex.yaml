@@ -212,6 +212,7 @@ styles:
       font-size: 9.5pt
       line-height: 1.55
       first-indent: 0
+      align: center
       color: "#333333"
       # Italic is kept for Latin quotations; Plex SC has no italic face, so a
       # CJK quote is signalled by the narrower measure and smaller size.
@@ -267,8 +268,9 @@ styles:
       space-after: 0
 
   # The Rust book code panel: a #f6f7f6 field, a real monospace face, no
-  # border, and padding that is part of the block's height (ADR-0090). Code
-  # lines never wrap; a long command overflows rather than becoming uncopyable.
+  # border, and padding that is part of the block's height (ADR-0090). The
+  # panel is centred by equal insets; code inside is left-aligned and a long
+  # line wraps at the panel's inner width (ADR-0144).
   - selector:
       element: codeBlock
     declarations:
@@ -277,6 +279,10 @@ styles:
       line-height: 1.4
       align: left
       first-indent: 0
+      # A centred panel: equal insets keep the frame on the page axis while
+      # the code inside stays left-aligned and wraps at its inner width.
+      indent-left: 2em
+      indent-right: 2em
       background: "#f6f7f6"
       padding-top: 0.5em
       padding-right: 0.8em

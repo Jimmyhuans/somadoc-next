@@ -3521,6 +3521,13 @@ impl Builder<'_> {
         let pad_top = computed.padding_top;
         let pad_bottom = computed.padding_bottom;
         let pad_left = computed.padding_left;
+        // The panel is a centred box, not the full measure: symmetric insets
+        // leave the code frame on the page's optical axis while the code keeps
+        // its own left edge inside the panel (ADR-0144).
+        let inset_left = computed.indent_left.max(Width::ZERO);
+        let inset_right = computed.indent_right.max(Width::ZERO);
+        let panel_width = Width((self.content_width.0 - inset_left.0 - inset_right.0).max(1));
+        let inner_width = Width((panel_width.0 - pad_left.0 - computed.padding_right.0).max(1));
         let mut lines = Vec::new();
         let mut atoms: Vec<TextEntry> = Vec::new();
         let mut y = pad_top;
@@ -3538,8 +3545,6 @@ impl Builder<'_> {
             {
                 let label_style = self.styled.code_label_style();
                 let label = self.computed(label_style);
-                let inner_width =
-                    Width((self.content_width.0 - pad_left.0 - computed.padding_right.0).max(1));
                 let label_style_para = ParagraphStyle {
                     width: inner_width,
                     first_indent: Width::ZERO,
@@ -3585,11 +3590,12 @@ impl Builder<'_> {
             }
         }
 
-        // Code is not wrapped in v1: each source line keeps its own line and a
-        // long line may overflow. The panel is full-measure; `pad_left` and
-        // `pad_right` only move the text inside it (ADR-0090).
+        // Code lines wrap at the panel's inner width. A source line keeps its
+        // own line when it fits; a long one is re-broken at spaces, so it can
+        // never overflow the panel. The text stays left-aligned inside the
+        // frame; only the frame is centred.
         let wide = ParagraphStyle {
-            width: Width::from_em(1000),
+            width: inner_width,
             first_indent: Width::ZERO,
             hang: Width::ZERO,
             tracking: Width::ZERO,
@@ -3639,8 +3645,17 @@ impl Builder<'_> {
                     syntax,
                 }
             }));
-            let result = break_paragraph(&paragraph, self.metrics, self.engine)
-                .map_err(|_| LayoutError::new(Some(node), "code breaking failed"))?;
+            // Code is left-aligned and ragged: the furthest-fitting break at a
+            // space is the right one. The optimal K-P path would price these
+            // lines as justified and find no stretchable glue, so it would
+            // keep one overfull line instead of wrapping.
+            let result = soma_core::break_paragraph_greedy(
+                &paragraph,
+                self.metrics,
+                self.engine,
+                soma_core::GreedyMode::Furthest,
+            )
+            .map_err(|_| LayoutError::new(Some(node), "code breaking failed"))?;
             if result.fallback_stage != FallbackStage::Normal {
                 stage = result.fallback_stage;
             }
@@ -3688,9 +3703,9 @@ impl Builder<'_> {
                 node,
                 kind: BoxKind::Code,
                 style: style_id,
-                x: Width::ZERO,
+                x: inset_left,
                 y: Width::ZERO,
-                width: self.content_width,
+                width: panel_width,
                 height,
                 lines,
                 marks: Vec::new(),
