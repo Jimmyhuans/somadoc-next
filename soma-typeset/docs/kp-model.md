@@ -11,7 +11,7 @@
 1. **采用 K-P 的全局 DP 结构，但用加法加权代价，不用 TeX 的平方 demerits。** 这样才能满足 F6「每类惩罚有独立权重」，也更容易标定。
 2. **输入是 `Atom` + `Boundary`；box/glue/penalty 是内部编译产物。** 中文规则在 IR 构建时编译进边界，breaker 保持脚本无关。
 3. **`Forbidden` 是硬约束；`Forced` 单独建模。** 不要用负 penalty 模拟强制换行。
-4. **标点挤压分两条路径。** 行内相邻标点先用 `pair_squeeze` 收到字体感知的目标墨距（ADR-0124），再由标点边界的 `Glue::shrink` 在超宽行上应急收缩（ADR-0125）；行尾/行首用侧边距裁剪（ADR-0036/0082/0105）。三者都是 `(i, j)` 的函数，DP 不需要额外状态。
+4. **标点挤压分两条路径。** 行内相邻标点与标点–文字边界先用 `pair_squeeze` 收到字体感知的目标墨距（ADR-0124/0139），再由标点边界的 `Glue::shrink` 在超宽行上应急收缩（ADR-0125）；行尾/行首用侧边距裁剪（ADR-0036/0082/0105）。三者都是 `(i, j)` 的函数，DP 不需要额外状态。
 5. **中英边界间距偏差用「比例分配 + 前缀和」做 O(1) 聚合。** 不逐边界遍历。
 6. **MVP 不把相邻行 fitness 放进 DP 状态。** 先测行间调整量方差；有证据再升级到 `(breakpoint, fitness)`。
 7. **边裁剪会破坏行宽单调性，所以先不要上 TeX 式 active-node 剪枝。** 先 O(n²) + 前缀和，correctness first。
@@ -160,7 +160,7 @@ E < 0   → 行不足（underfull）
 
 #### 行边裁剪与行内动态收缩
 
-标点的“挤压”分两条路径：行边用 `compress_left/right` 做光学裁剪；行内相邻标点先用 pair target 收到基线，再给每个标点边界一小段 `Glue::shrink` 作为应急储备。后者只在行**超宽**（负 adjustment）时被比例分配使用，短行只会走 stretch，不会把标点拉开或挤紧。
+标点的“挤压”分两条路径：行边用 `compress_left/right` 做光学裁剪；行内相邻标点以及标点–文字边界先用目标墨距收紧（ADR-0124/0139），再给每个标点边界一小段 `Glue::shrink` 作为应急储备。后者只在行**超宽**（负 adjustment）时被比例分配使用，短行只会走 stretch，不会把标点拉开或挤紧。
 
 因此：
 
@@ -238,6 +238,20 @@ pair_squeeze = clamp(gap_ink - target, 0, pair_cap)
 - 支持的 pair：`Close→Open`、`Close→Close`、`Close→Middle`、`Middle→Open`、`Middle→Close`、`Open→Open`、`Open→Close`；`Dash`（`… — – ·`）和 `Middle→Middle` 不做。
 - 起始目标：全角 0.25em、半角 0.125em；`Open→Close` 减半；cap 全角 0.5em、半角 0.125em。
 - `pair_squeeze` 是基线规则，不单独计价；应急 shrink 走普通 glue 的 ratio/badness，不另立权重。DP 看到的是收紧后的真实宽度和更大的 shrink 上限。
+
+#### 标点–文字边界的全局挤压（ADR-0139）
+
+`pair_squeeze` 不只覆盖相邻标点，也覆盖标点与普通文字的边界：
+
+```text
+gap = ink_right(left) + ink_left(right)
+target = 1/4 em（全角）/ 1/8 em（半角）
+pair_squeeze = clamp(gap - target, 0, cap)
+```
+
+- 它直接写入 `natural(i, j)`，DP 在断行前就看到收紧后的行宽，因此能把空出来的四分之一 em 用来多容纳字；这不是断行后的补偿。
+- 行边 `trim_left/right` 仍最后执行，行尾标点仍按剩余侧边距贴到版心边缘。
+- 应急 shrink 仍只用于超宽行；固定目标负责常态密度，应急预算负责极紧行。
 
 #### 全角标点空格与词级断点（ADR-0126）
 
@@ -602,7 +616,7 @@ baseline = top + ascent
 
 > **规则状态：** 每条规则带 `status: Verified | Tbd | ParamOnly`。`Tbd` 规则只能产生 `Allowed` + penalty/trim，不能产生 `Forbidden` / `Forced`；`ParamOnly` 只提供参数，不产生断点规则。否则未核实的规则会污染 golden，并被误当成硬约束。
 >
-> K0 交付一张 `ruleId × source × status × golden` 盘点表；Gate Q 只对 `Verified` 规则做 guard 断言，`Tbd` 只报告。K6 已提供 `soma_rules::RULES` 元数据；当前盘点为 8 `Verified` / 0 `Tbd` / 6 `ParamOnly`：标点硬规则已引用 GB/T 15834-2011 via W3C clreq §6.1.1（basic），trim 比例仍是 `ParamOnly` 待标定。
+> K0 交付一张 `ruleId × source × status × golden` 盘点表；Gate Q 只对 `Verified` 规则做 guard 断言，`Tbd` 只报告。K6 已提供 `soma_rules::RULES` 元数据；当前盘点为 8 `Verified` / 0 `Tbd` / 12 `ParamOnly`：标点硬规则已引用 GB/T 15834-2011 via W3C clreq §6.1.1（basic），trim 与 gap 比例仍是 `ParamOnly` 待标定。
 
 ### 3.4 挤压优先级
 

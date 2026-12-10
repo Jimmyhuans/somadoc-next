@@ -389,4 +389,7 @@ fn svg_bytes_are_a_visual_regression_lock() {
 /// line spends it (ADR-0124/0125). A full-width mark also suppresses the
 /// automatic CJK/Latin gap, and CJK word/parenthetical prices move the breaks
 /// (ADR-0126).
-const GOLDEN_SVG_HASH: u64 = 14362413707375919573;
+/// 2026-12-10: punctuation–text boundaries target a quarter-em ink gap and
+/// join the line's natural width before breaking; the fixture's boxes and
+/// possibly its breaks move (ADR-0139).
+const GOLDEN_SVG_HASH: u64 = 3887125301397091371;

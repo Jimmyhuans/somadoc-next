@@ -43,7 +43,7 @@ use soma_doc::{Block, CellAlign, Document, Inline, NodeId};
 pub use soma_rules::LIST_MARKER_GAP;
 use soma_rules::{
     is_full_width_punct, pair_gap, paragraph_from_code_line, paragraph_from_spans,
-    paragraph_from_text, punct_shrink_budget, InlineSpan, RuleError, SpanKind,
+    paragraph_from_text, punct_shrink_budget, punct_text_gap, InlineSpan, RuleError, SpanKind,
     LIST_MARKER_SEPARATOR,
 };
 use soma_template::{ComputedStyle, ResolvedPage, StyledDoc};
@@ -3005,17 +3005,14 @@ impl Builder<'_> {
                 // stretch/shrink. Do not rewrite it as a source Space: that
                 // would replace the 0.5 em label gap with the face's space
                 // width and make the pin spend the difference.
-                if paragraph.boundaries[separator].kind == BoundaryKind::MarkerSpace {
-                    absorbed_marker = false;
-                } else {
-                    let absorbed = paragraph.boundaries[separator].kind == BoundaryKind::Normal;
+                if paragraph.boundaries[separator].kind != BoundaryKind::MarkerSpace {
+                    absorbed_marker = paragraph.boundaries[separator].kind == BoundaryKind::Normal;
                     // The marker gap is a structural space, not a source space
                     // next to a full-width mark: it must count in the line's
                     // natural width even when ADR-0126 absorbed the source space.
                     // Without this the pin adds the gap after breaking and the
                     // line's last box overruns the measure by the same amount.
                     paragraph.boundaries[separator].kind = BoundaryKind::Space;
-                    absorbed_marker = absorbed;
                 }
                 paragraph.boundaries[separator].glue.stretch = Width::ZERO;
                 paragraph.boundaries[separator].glue.shrink = Width::ZERO;
@@ -3044,7 +3041,7 @@ impl Builder<'_> {
         if let (Some(first), Some(content), Some(marker_width)) =
             (result.lines.first_mut(), marker_content, hang_override)
         {
-            pin_marker_gap(first, content, marker_width, absorbed_marker);
+            pin_marker_gap(first, content, marker_width);
         }
 
         // Ruby: one base atom per annotation, in document order. The base was
@@ -5517,6 +5514,15 @@ fn apply_punctuation_spacing(
                 let cap = scale_units(cap.0, size).max(0);
                 pair_squeeze = (gap - target).clamp(0, cap);
             }
+        } else if left_punct || right_punct {
+            // A mark against text keeps the same optical gap as a mark against
+            // a mark. This is the line-wide squeeze: every mark contributes
+            // its bearing to the paragraph's natural width before the breaker
+            // sees it, not only the one that lands on the line edge.
+            let (target, cap) = punct_text_gap(full_width);
+            let target = scale_units(target.0, size);
+            let cap = scale_units(cap.0, size).max(0);
+            pair_squeeze = (gap - target).clamp(0, cap);
         }
 
         let (extra_cap, min_gap) = punct_shrink_budget(full_width);
@@ -5565,7 +5571,7 @@ fn scale_units(value: i32, size: i32) -> i32 {
 /// first text run can drift a few units away from the wrap column. Shift the
 /// content box and everything after it by the same delta, so the first text
 /// glyph and every wrapped line start at the same absolute x.
-fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width, clamp_to_target: bool) {
+fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width) {
     let Some(content_index) = line.boxes.iter().position(|box_| box_.atom == content) else {
         return;
     };
@@ -5580,18 +5586,20 @@ fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width, clamp_to_t
         }
     }
     let target = line.indent.0 + marker_width.0;
-    let mut delta = target - line.boxes[content_index].x.0;
-    if clamp_to_target {
-        // The absorbed separator is a structural space; the pin runs after
-        // breaking, so undo the marker's leading bearing only as far as the
-        // line's right edge allows. A full-width opening mark then hangs a
-        // fraction of an em into the marker gap instead of pushing the last
-        // box into the margin.
+    let delta = target - line.boxes[content_index].x.0;
+    let mut overrun = 0;
+    if delta > 0 {
+        // The pin runs after breaking, so a line that already fits must not be
+        // pushed past its right edge by the last unit of the marker column
+        // (rounding in `distribute` leaves a one-unit gap). Take that unit out
+        // of the final gap instead of refusing the alignment: the first text
+        // column must stay on the wrap column. A line that was already
+        // overfull keeps its pin; the emergency flag is the authority there.
         if let Some(last) = line.boxes.last() {
             let right = last.x.0 + last.advance.0;
             let limit = line.indent.0 + line.target_width.0;
-            if right + delta > limit {
-                delta = limit - right;
+            if right <= limit && right + delta > limit {
+                overrun = right + delta - limit;
             }
         }
     }
@@ -5600,6 +5608,11 @@ fn pin_marker_gap(line: &mut Line, content: u32, marker_width: Width, clamp_to_t
     }
     for box_ in line.boxes.iter_mut().skip(content_index) {
         box_.x = Width(box_.x.0 + delta);
+    }
+    if overrun > 0 {
+        if let Some(last) = line.boxes.last_mut() {
+            last.x = Width(last.x.0 - overrun);
+        }
     }
 }
 
@@ -6009,6 +6022,22 @@ mod unit {
         scale_trim(&mut paragraph, &SyntheticMetrics::default(), |_| 8192);
         assert_eq!(paragraph.atoms[0].compress_left.0, open * 2);
         assert_eq!(paragraph.atoms[2].compress_right.0, close * 2);
+    }
+
+    #[test]
+    fn punctuation_text_boundaries_carry_a_fixed_quarter_em_squeeze() {
+        let style = justified_style(Width::from_em(20));
+        let mut paragraph =
+            paragraph_from_text("字，字。字", style, StyleId(0)).expect("paragraph");
+        apply_punctuation_spacing(&mut paragraph, &SyntheticMetrics::default(), |_| 4096);
+
+        let quarter = Width::from_em_frac(1, 4);
+        assert_eq!(paragraph.atoms[1].class, PunctClass::Middle);
+        // A full-width middle mark gives up a quarter em on each side, so the
+        // mark turns a half-em advance into a half-em of ink and gaps.
+        for boundary in &paragraph.boundaries {
+            assert_eq!(boundary.pair_squeeze, quarter);
+        }
     }
 
     #[test]

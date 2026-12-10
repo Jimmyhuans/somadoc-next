@@ -2,6 +2,12 @@
 
 ## Unreleased — 2026-12-10
 
+- Punctuation–text boundaries now target a quarter-em ink gap (half-width:
+  an eighth) and the squeeze is part of the line's natural width before the
+  breaker runs, so every mark tightens the line instead of only the mark that
+  lands on the edge. The Chinese corpus sets 47 → 44 pages with the same
+  `fitness_jumps` floor of 3; a 1/3 em target was rejected (64 jumps).
+  `rulesVersion` 7 (ADR-0139).
 - A straight ASCII quote now gets an opening or closing `PunctClass` from its
   neighbours and the current quote run, carried across inline spans. A closing
   `'`/`"` is forbidden at a line head like `’`/`”`; word-internal apostrophes

@@ -12,8 +12,11 @@ use soma_rules::{paragraph_from_spans, InlineSpan};
 
 #[test]
 fn paragraph_box_matches_the_inline_kernel() {
+    // No punctuation here: layout gives mark–text boundaries a font-aware
+    // squeeze (ADR-0139) that a bare `soma_core::break_paragraph` does not
+    // see. This test pins the box tree and line geometry shared by both.
     let doc = document(vec![paragraph(
-        "中文English混排，带标点。第二句更长一些用来换行。",
+        "中文English混排带标点第二句更长一些用来换行",
     )]);
     let styled = styled(&doc, BOOK);
     let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");

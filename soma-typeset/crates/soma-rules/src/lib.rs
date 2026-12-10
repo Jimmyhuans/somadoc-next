@@ -146,6 +146,11 @@ pub const RULES: &[RuleInfo] = &[
         source: "W3C clreq §6.3.2.2 / GB/T 15834-2011; target Tbd",
     },
     RuleInfo {
+        id: "punct.text.gap",
+        status: RuleStatus::ParamOnly,
+        source: "clreq line adjustment; punctuation-to-text target, ratio Tbd",
+    },
+    RuleInfo {
         id: "punct.shrink",
         status: RuleStatus::ParamOnly,
         source: "clreq line adjustment; emergency punctuation shrink, ratio Tbd",
@@ -209,6 +214,26 @@ pub const PAIR_CAP_FULL: Width = Width::from_em_frac(1, 2);
 pub const PAIR_CAP_HALF: Width = Width::from_em_frac(1, 8);
 pub const PAIR_CAP_TIGHT_FULL: Width = Width::from_em_frac(1, 4);
 pub const PAIR_CAP_TIGHT_HALF: Width = Width::from_em_frac(1, 8);
+
+/// Fixed ink gap between a punctuation mark and adjacent text.
+///
+/// `pair_gap` handles two marks set against each other; this target covers the
+/// far more common mark–text boundary (a comma before the next Han character,
+/// a closing quote before the next phrase). Applying it to every mark makes
+/// the compressed width part of the paragraph before breaking, so the K-P
+/// solver evaluates the line as a whole instead of trimming only the mark that
+/// happens to land on the edge. The released width is ordinary glue and is
+/// re-distributed by justification.
+pub const PUNCT_TEXT_TARGET_FULL: Width = Width::from_em_frac(1, 4);
+pub const PUNCT_TEXT_TARGET_HALF: Width = Width::from_em_frac(1, 8);
+
+pub fn punct_text_gap(full_width: bool) -> (Width, Width) {
+    if full_width {
+        (PUNCT_TEXT_TARGET_FULL, PAIR_CAP_FULL)
+    } else {
+        (PUNCT_TEXT_TARGET_HALF, PAIR_CAP_HALF)
+    }
+}
 
 /// Extra shrink a punctuation-adjacent boundary may take when a line is
 /// overfull. The pair target above is the comfortable baseline; this budget is
