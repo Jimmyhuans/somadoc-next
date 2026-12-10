@@ -150,6 +150,8 @@ only).
 | [0130](0130-marker-gap-across-absorbed-separator.md) | A list marker's content index is its atom count, and the gap is pinned even when a full-width opening mark absorbs the separator; no engine version change | Accepted |
 | [0131](0131-diagram-fallback-subgraphs-state-and-outline.md) | Diagram fallbacks break left so they never abort a document; subgraph ids are edge operands ranked by constraint edges; Mermaid state diagrams and explicit `xmind` outlines compile to the same vector box | Accepted |
 | [0132](0132-bundled-english-hyphenation.md) | Bundle hyph-utf8 en-us patterns and make conservative auto hyphenation the default in CLI and Studio; no core version bump | Accepted |
+| [0133](0133-flatten-cff-subroutines.md) | Flatten retained CFF charstrings, drop local/global subrs and copy private dicts without `Subrs`; verbatim fallback | Accepted |
+| [0134](0134-pandoc-json-frontend.md) | Add a `no_std` Pandoc JSON front end (`soma-pandoc`) and select it for `.json` / `--from pandoc-json` | Accepted |
 
 ## Rules
 

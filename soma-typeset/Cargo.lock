@@ -1613,6 +1613,7 @@ dependencies = [
  "soma-layout",
  "soma-md",
  "soma-metrics",
+ "soma-pandoc",
  "soma-render-html",
  "soma-render-pdf",
  "soma-render-svg",
@@ -1761,6 +1762,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "soma-pandoc"
+version = "0.1.0"
+dependencies = [
+ "soma-core",
+ "soma-doc",
+ "soma-html",
+ "soma-latex",
+ "soma-layout",
+ "soma-template",
+]
+
+[[package]]
 name = "soma-render-html"
 version = "0.1.0"
 dependencies = [
@@ -1838,6 +1851,7 @@ dependencies = [
  "soma-layout",
  "soma-md",
  "soma-metrics",
+ "soma-pandoc",
  "soma-render-html",
  "soma-render-svg",
  "soma-rules",

@@ -4,8 +4,17 @@
 
 - PDF TrueType subsets now compact glyph ids and carry a `CIDToGIDMap` stream
   (ADR-0132 follow-up). The Plex comparison sample drops from 276 KB to
-  184 KB and `pdffonts` marks every face as `sub=yes`; CFF private/subr data is
-  the remaining size item.
+  184 KB and `pdffonts` marks every face as `sub=yes`.
+- CFF subsets now flatten every retained Type 2 charstring, dropping local and
+  global subrs and rebuilding private dicts without `Subrs` (ADR-0133). The
+  Chinese book sample drops from 1.27 MB to 143 KB with all seven pages
+  pixel-identical; an unsupported program falls back to the verbatim path.
+- A `soma-pandoc` front end reads `pandoc -t json` and emits DocIR (ADR-0134).
+  The CLI and Studio select it for `.json` / `--from pandoc-json`, so SOMA can
+  follow Pandoc or Weavon's Pandoc-compatible output; mixed inline HTML tags,
+  footnotes, definitions, modern/legacy tables and raw HTML/LaTeX are mapped.
+- The book template gives lists an outer indent, an item column and a nested
+  step, so nested lists no longer sit at the same left edge as their parent.
 - Hyphenation is on by default: the hyph-utf8 American English pattern set is
   bundled in `soma-hyphen`, `--hyphenation off` disables it, and URLs, paths,
   uppercase acronyms and short words are skipped. CLI and Studio share the
@@ -14,7 +23,9 @@
   column no longer touches the previous column at A5.
 - `docs/competitive/` now includes a reproducible Chinese publishing benchmark
   (`book.md`, `weavon.css`, `scripts/compare-weavon.py`) covering footnotes,
-  index, tables, hyphenation, math, fonts and same-machine determinism.
+  index, tables, hyphenation, math, fonts and same-machine determinism, plus a
+  25-document corpus run (`scripts/benchmark-zh.py`) reporting fill deviation,
+  short last lines, overfull/emergency, footnotes, index and table widths.
 - A diagram that falls back to its source no longer aborts the document when
   the diagram style is centred: `code_item` breaks the fallback left-aligned
   while the panel keeps the style (ADR-0131).

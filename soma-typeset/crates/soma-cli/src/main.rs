@@ -28,7 +28,7 @@ const USAGE: &str = "\
 soma — deterministic Chinese-first typesetting
 
 usage:
-  soma render --input <file|dir|-> [--from md|html|tex|docx]
+  soma render --input <file|dir|-> [--from md|html|tex|docx|pandoc-json]
               [--template <file>] [--engine <file>]
               [--format html|svg|json|pdf] [--out <path>]
               [--metrics <file>]
@@ -36,13 +36,13 @@ usage:
               [--font-sans <file[#index]>] [--font-sans-bold <file[#index]>]
               [--font-mono <file[#index]>] [--font-mono-bold <file[#index]>]
               [--font-math <file[#index]>] [--font-fallback <file[#index]>]
-  soma check  --input <file|-> [--from md|html|tex|docx]
+  soma check  --input <file|-> [--from md|html|tex|docx|pandoc-json]
               [--template <file>] [--engine <file>]
   soma diagram --input <file|-> [--from mermaid|dot|xmind]
               [--template <file>] [--metrics <file>] [--out <path>]
   soma --version
 
-  --input     .md / .markdown, .html / .htm, .tex / .latex, .docx;
+  --input     .md / .markdown, .html / .htm, .tex / .latex, .docx, .json;
               a directory (batch) or '-' (stdin)
   --from      source format for '-', or to override a file extension
   --template  pure-YAML template; omitted uses the built-in Plex design
@@ -104,6 +104,9 @@ enum SourceFormat {
     Html,
     Latex,
     Docx,
+    /// Pandoc's JSON AST (`pandoc -t json`), the interchange path from Org,
+    /// DocBook, and Pandoc's own Markdown reader.
+    Pandoc,
 }
 
 impl SourceFormat {
@@ -113,6 +116,7 @@ impl SourceFormat {
             "html" | "htm" => Some(Self::Html),
             "tex" | "latex" => Some(Self::Latex),
             "docx" => Some(Self::Docx),
+            "pandoc" | "pandoc-json" | "json" => Some(Self::Pandoc),
             _ => None,
         }
     }
@@ -202,7 +206,7 @@ fn parse_options(args: &[String], allow_format: bool) -> Result<Options, String>
             "--from" => {
                 let name = value()?;
                 from = Some(SourceFormat::from_cli(&name).ok_or_else(|| {
-                    format!("unknown source format `{name}` (expected md, html, tex, or docx)")
+                    format!("unknown source format `{name}` (expected md, html, tex, docx, or pandoc-json)")
                 })?);
             }
             "--template" | "-t" => template = Some(value()?),
@@ -393,7 +397,7 @@ fn render_directory(options: &Options) -> Result<(), String> {
     files.sort();
     if files.is_empty() {
         return Err(format!(
-            "{}: no supported files (md, html, tex, docx) in the directory",
+            "{}: no supported files (md, html, tex, docx, json) in the directory",
             options.input
         ));
     }
@@ -456,7 +460,7 @@ fn supported_input(path: &Path) -> bool {
             .unwrap_or("")
             .to_ascii_lowercase()
             .as_str(),
-        "md" | "markdown" | "html" | "htm" | "tex" | "latex" | "docx"
+        "md" | "markdown" | "html" | "htm" | "tex" | "latex" | "docx" | "json"
     )
 }
 
@@ -668,7 +672,7 @@ fn source_format(input: &str, forced: Option<SourceFormat>) -> Result<SourceForm
     }
     if input == "-" {
         return Err(String::from(
-            "--input - needs --from md|html|tex|docx (a stream has no extension)",
+            "--input - needs --from md|html|tex|docx|pandoc-json (a stream has no extension)",
         ));
     }
     let extension = Path::new(input)
@@ -681,8 +685,9 @@ fn source_format(input: &str, forced: Option<SourceFormat>) -> Result<SourceForm
         "html" | "htm" => Ok(SourceFormat::Html),
         "tex" | "latex" => Ok(SourceFormat::Latex),
         "docx" => Ok(SourceFormat::Docx),
+        "json" | "pandoc" => Ok(SourceFormat::Pandoc),
         other => Err(format!(
-            "{input}: unsupported input `{other}` (expected md, html, tex, or docx)"
+            "{input}: unsupported input `{other}` (expected md, html, tex, docx, or json)"
         )),
     }
 }
@@ -714,6 +719,8 @@ fn read_document(
         SourceFormat::Html => soma_html::parse_html(&source),
         SourceFormat::Latex => soma_latex::parse_latex(&source),
         SourceFormat::Docx => unreachable!("handled above"),
+        SourceFormat::Pandoc => soma_pandoc::parse_pandoc_json(&source)
+            .map_err(|error| format!("{label}: {}", error.reason))?,
     };
     Ok((document, Vec::new()))
 }

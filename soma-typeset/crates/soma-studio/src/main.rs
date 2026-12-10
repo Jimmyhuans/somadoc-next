@@ -613,7 +613,7 @@ fn load_bundle(
     )
     .ok_or_else(|| {
         format!(
-            "{}: unsupported input (expected md, html, tex, or docx)",
+            "{}: unsupported input (expected md, html, tex, docx, or json)",
             options.input.display()
         )
     })?;
@@ -785,7 +785,7 @@ fn walk_tree(
         let extension = extension.to_ascii_lowercase();
         if !matches!(
             extension.as_str(),
-            "md" | "markdown" | "tex" | "latex" | "html" | "htm" | "docx"
+            "md" | "markdown" | "tex" | "latex" | "html" | "htm" | "docx" | "json"
         ) {
             continue;
         }

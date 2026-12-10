@@ -664,7 +664,7 @@ pub fn pick_file(studio: Studio) {
         return;
     };
     input.set_type("file");
-    let _ = input.set_attribute("accept", ".md,.markdown,.html,.htm,.tex,.latex,.docx");
+    let _ = input.set_attribute("accept", ".md,.markdown,.html,.htm,.tex,.latex,.docx,.json");
     let _ = input.set_attribute("style", "display:none");
     let Some(body) = document.body() else {
         return;

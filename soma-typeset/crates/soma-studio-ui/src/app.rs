@@ -130,7 +130,7 @@ fn EmptyWorkspace() -> impl IntoView {
         <div class="empty-state" id="empty-workspace" hidden=move || { !visible() }>
             <div class="mark">"S"</div>
             <strong>"没有打开的文档"</strong>
-            <span>"从左侧稿件栏选择文件，或直接打开本地 md / html / tex / docx。"</span>
+            <span>"从左侧稿件栏选择文件，或直接打开本地 md / html / tex / docx / pandoc json。"</span>
             <button class="primary" on:click=move |_| {
                 if studio.local {
                     state::pick_file(studio);

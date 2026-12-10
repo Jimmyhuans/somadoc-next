@@ -165,7 +165,7 @@ pub fn Sidebar() -> impl IntoView {
                         }).collect_view()
                     }}
                     {studio.local.then(|| view! {
-                        <button class="nav-item" title="从本地打开 md / html / tex / docx"
+                        <button class="nav-item" title="从本地打开 md / html / tex / docx / pandoc json"
                             on:click=move |_| state::pick_file(studio)>
                             <span class="nav-label">"打开本地文件…"</span>
                         </button>
@@ -550,7 +550,7 @@ fn palette_items(studio: &crate::state::Studio) -> Vec<PaletteItem> {
         PaletteItem {
             id: String::from("upload"),
             label: String::from("打开本地文件…"),
-            hint: String::from("md / html / tex / docx"),
+            hint: String::from("md / html / tex / docx / pandoc json"),
             group: "文件",
         },
         PaletteItem {

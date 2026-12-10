@@ -1,0 +1,195 @@
+# The page design used by the Chinese corpus benchmark: A5, no cover, no
+# contents page, no chapter page breaks. It isolates line breaking, notes,
+# tables, code, math and the index from front-matter pagination.
+name: soma-corpus
+version: 1
+
+page:
+  size: A5
+  margin: 16mm
+  margin-top: 18mm
+  header: 6mm
+  footer: 6mm
+  folio: "{page}"
+
+index:
+  title: 索引
+  sort: pinyin
+
+table:
+  width: natural
+  header-rule-width: 0.6pt
+  outer-rule-width: 0.8pt
+
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.7
+      align: justify
+      color: "#1a1a1a"
+
+  - selector:
+      element: paragraph
+    declarations:
+      first-indent: 2em
+      space-before: 0
+      space-after: 0
+
+  - selector:
+      element: heading
+    declarations:
+      font-size: 13pt
+      line-height: 1.6
+      weight: bold
+      space-before: 1.4em
+      space-after: 0.6em
+      keep-with-next: true
+
+  - selector:
+      element: heading
+      level: 1
+    declarations:
+      font-size: 17pt
+      line-height: 1.6
+      align: center
+      space-before: 0
+      space-after: 1.1em
+
+  - selector:
+      element: heading
+      level: 2
+    declarations:
+      font-size: 13pt
+
+  - selector:
+      element: strong
+    declarations:
+      weight: bold
+
+  - selector:
+      element: emphasis
+    declarations:
+      slant: italic
+
+  - selector:
+      element: underline
+    declarations:
+      underline: true
+
+  - selector:
+      element: smallCaps
+    declarations:
+      small-caps: true
+
+  - selector:
+      element: list
+    declarations:
+      indent-left: 1.5em
+      first-indent: 0
+      space-before: 0.5em
+      space-after: 0.5em
+
+  - selector:
+      element: list
+      within: list
+    declarations:
+      indent-left: 0.6em
+      space-before: 0.15em
+      space-after: 0.15em
+
+  - selector:
+      element: listItem
+    declarations:
+      indent-left: 1em
+
+  - selector:
+      element: paragraph
+      within: listItem
+    declarations:
+      first-indent: -1em
+      space-before: 0.15em
+      space-after: 0.15em
+
+  # A table cell is ragged: a two-character cell must not be stretched to the
+  # column width, and the 2 em first-line indent would eat a narrow column.
+  - selector:
+      element: paragraph
+      within: cell
+    declarations:
+      first-indent: 0
+      align: left
+
+  - selector:
+      element: blockQuote
+    declarations:
+      indent-left: 2em
+      indent-right: 2em
+      first-indent: 0
+      space-before: 0.6em
+      space-after: 0.6em
+
+  - selector:
+      element: paragraph
+      within: blockQuote
+    declarations:
+      first-indent: 0
+
+  - selector:
+      element: codeBlock
+    declarations:
+      family: mono
+      font-size: 8.75pt
+      line-height: 1.45
+      first-indent: 0
+      space-before: 0.8em
+      space-after: 0.8em
+
+  - selector:
+      element: mathBlock
+    declarations:
+      space-before: 1.8em
+      space-after: 1.8em
+
+  - selector:
+      element: footnote
+    declarations:
+      font-size: 8pt
+      line-height: 1.35
+      first-indent: 0
+      space-before: 0.3em
+
+  - selector:
+      element: figureCaption
+    declarations:
+      font-size: 9pt
+      line-height: 1.4
+      align: center
+      first-indent: 0
+      space-before: 0.3em
+      space-after: 1em
+
+  - selector:
+      element: tableCaption
+    declarations:
+      font-size: 9pt
+      line-height: 1.4
+      align: center
+      first-indent: 0
+      space-before: 1em
+      space-after: 0.3em
+
+  - selector:
+      element: indexEntry
+    declarations:
+      font-size: 9pt
+      line-height: 1.8
+      first-indent: 0
+
+  - selector:
+      element: indexTitle
+    declarations:
+      font-size: 15pt
+      align: center
+      space-after: 1.4em

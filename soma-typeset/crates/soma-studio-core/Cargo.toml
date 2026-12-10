@@ -16,6 +16,7 @@ soma-latex = { path = "../soma-latex" }
 soma-layout = { path = "../soma-layout" }
 soma-diagram = { path = "../soma-diagram" }
 soma-md = { path = "../soma-md" }
+soma-pandoc = { path = "../soma-pandoc" }
 soma-metrics = { path = "../soma-metrics" }
 soma-render-html = { path = "../soma-render-html" }
 soma-render-svg = { path = "../soma-render-svg" }

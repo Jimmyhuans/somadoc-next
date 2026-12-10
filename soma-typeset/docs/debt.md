@@ -78,7 +78,7 @@
 | D64 | ~~页眉页脚只排一行~~ | **已关闭**：超长 running title/字面量按测量宽度二分截断并加 `…`，保留 folio 对齐且不进入版心 | — | ✅ 已关闭 | 否 |
 | D65 | 引擎配置用固定形状解析器 | 不复用模板的 YAML 子集：无序列、无锚点、长度只支持整数 `em` | 配置 DSL 与模板 DSL 是两套错误面 | 有真实需求时再抽公共 YAML crate | 否 |
 | D66 | 引擎只支持 `paragraph` 窗口 | `window: page`/`chapter` 在配置层被拒绝；内核本来也报 `UnsupportedWindow` | 页级/章级搜索未实现 | 未排期（需要页级 DP 上下文） | 否 |
-| D67 | 语料规模仍有限 | `corpus/zh` 现有 12 个文档/1211 行：长篇（30 页）、脚注密集、访谈、科普、colspan/rowspan 表格、表头重复、三线表、真实行间公式已覆盖；仍缺目录/章节页与质量标注 | 代理标定的外推能力有限 | 持续补充 | 否 |
+| D67 | 语料规模仍有限（已扩充） | `corpus/zh` 9 篇 + `docs/competitive/benchmark-zh/corpus/` 16 个案例，经 `scripts/benchmark-zh.py` 统一渲染 25 份文档，覆盖纯中文长段、标点密集、长标识符、数字单位、脚注、宽表/短长列、代码、数学、索引、章节、嵌套列表、引文、注音、混合语法与长篇；仍缺人工偏好标注 | 代理标定的外推能力有限；质量结论仍需盲测 | 持续补充 | 否 |
 | D70 | ~~LaTeX 子集有边界~~ | **已关闭（ADR-0058 / ADR-0067）**：表格单元 inline、`\item[label]`、`description`；`\newcommand`/`\renewcommand`/`\providecommand`/`\def`、参数替换、计数器与 `\arabic`/`\roman`/`\alph`/`\value`/`\the<name>`。仍不做参考文献与交叉引用（`\label`/`\ref`） | 复杂 LaTeX 会降级 | ✅ 已关闭 | 否 |
 | D71 | ~~数学子集有边界~~ | **已关闭（ADR-0054 / ADR-0056）**：斜体变量（面里有 U+1D434… 才启用）、`array` 列格式、`\substack`、`\overbrace`/`\underbrace`（窄时用字形，宽时用线段拼，标注居中）、`\color`、多行公式编号、`\tag`/`\tag*`/`\notag`、`\text{}` 内嵌 `$…$`、嵌套 `aligned` 不再重复编号。仍缺：`\intertext`、`alignat`/`flalign`、`\tag` 对齐到独立列（每行标签都在版心右边界）；拼出的括弧比例固定，不读字体 MATH 表 | — | ✅ 已关闭 |
 | D72 | 行内数学复用显示常量 | **已关闭（ADR-0030）**：`text_frac_scale`/`text_frac_gap`/`text_big_scale` 三组常量；显示分式改为全尺寸分子分母；行内上下限不堆叠 | 无 | ✅ 已关闭 | 否 |

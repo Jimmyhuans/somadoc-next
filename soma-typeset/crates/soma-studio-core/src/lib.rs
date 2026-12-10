@@ -33,6 +33,8 @@ pub enum SourceFormat {
     Html,
     Latex,
     Docx,
+    /// Pandoc JSON AST (`pandoc -t json`).
+    Pandoc,
 }
 
 impl SourceFormat {
@@ -47,6 +49,7 @@ impl SourceFormat {
             "html" | "htm" => Some(Self::Html),
             "tex" | "latex" => Some(Self::Latex),
             "docx" => Some(Self::Docx),
+            "json" | "pandoc" => Some(Self::Pandoc),
             _ => None,
         }
     }
@@ -57,6 +60,7 @@ impl SourceFormat {
             Self::Html => "html",
             Self::Latex => "latex",
             Self::Docx => "docx",
+            Self::Pandoc => "pandoc-json",
         }
     }
 
@@ -66,6 +70,7 @@ impl SourceFormat {
             Self::Html => "html",
             Self::Latex => "tex",
             Self::Docx => "docx",
+            Self::Pandoc => "json",
         }
     }
 }
@@ -322,6 +327,9 @@ pub fn parse_document(format: SourceFormat, bytes: &[u8]) -> Result<ParsedDocume
         SourceFormat::Html => soma_html::parse_html(source),
         SourceFormat::Latex => soma_latex::parse_latex(source),
         SourceFormat::Docx => unreachable!("handled above"),
+        SourceFormat::Pandoc => {
+            soma_pandoc::parse_pandoc_json(source).map_err(|error| error.reason)?
+        }
     };
     Ok(ParsedDocument {
         document,

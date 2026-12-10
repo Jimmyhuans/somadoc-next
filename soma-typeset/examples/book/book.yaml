@@ -101,6 +101,38 @@ styles:
       space-before: 1em
       space-after: 0.4em
 
+  # Lists: a 1.5 em outer indent plus a 1 em item column; a nested list steps
+  # in by 0.6 em so the third level still has a usable measure.
+  - selector:
+      element: list
+    declarations:
+      indent-left: 1.5em
+      first-indent: 0
+      space-before: 0.5em
+      space-after: 0.5em
+
+  - selector:
+      element: list
+      within: list
+    declarations:
+      indent-left: 0.6em
+      space-before: 0.15em
+      space-after: 0.15em
+
+  - selector:
+      element: listItem
+    declarations:
+      indent-left: 1em
+
+  # A negative `first-indent` hangs the marker left of the item's text column
+  # (ADR-0058); wrapped lines and a nested list align to that text column.
+  - selector:
+      element: paragraph
+      within: listItem
+    declarations:
+      first-indent: -1em
+      space-before: 0.15em
+
   # Table cells are ragged, not justified: a two-character cell must not be
   # stretched to the column width.
   - selector:

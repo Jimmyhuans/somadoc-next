@@ -321,8 +321,9 @@ Noto Sans Mono；Weavon 设置 `SOURCE_DATE_EPOCH=0`。
   Weavon 由 `hyphens: auto` 控制。
 - **确定性**：两者在同机、同输入下重跑一致；SOMA 的 canonical JSON 与 PDF 均
   可复核，Weavon 的复现性依赖 `SOURCE_DATE_EPOCH` 和同一套系统字体。
-- **体积**：SOMA 当前 PDF 更大，主要来自 CFF 字体的 private/subr 区域和多个
-  字体角色；TrueType 子集化已紧凑化，CFF 仍有优化空间。
+- **体积**：SOMA 为 143 KB，Weavon 为 119 KB，已在同一量级。剩余差异主要来自
+  SOMA 的目录、索引与页底脚注结构，以及两套字体角色；CFF 子集已扁平化
+  （ADR-0133），不再携带未使用的 local/global subr。
 
 ## 产物
 

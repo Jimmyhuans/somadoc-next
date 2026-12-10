@@ -236,7 +236,7 @@ Pandoc AST 没有索引条目语义；Weavon 的 PDF 引擎也没有 back-of-boo
 - Weavon 样张嵌入 8 个字体，全部 `sub=yes`，PDF 82 KB；
 - SOMA 初次样张嵌入 5 个字体，`pdffonts` 标记全部 `sub=no`，PDF 276 KB。
 
-初次调研时 SOMA 的 PDF 没有标记为字形子集；Weavon 做了，同题 PDF 小 3 倍多。该短板已在 5.4 部分关闭（TrueType 紧凑子集后 184 KB）；CFF 的 private/subr 区域仍是后续优化项：
+初次调研时 SOMA 的 PDF 没有标记为字形子集；Weavon 做了，同题 PDF 小 3 倍多。该短板已分两步关闭：TrueType 紧凑子集（Plex 样张从 276 KB 降到 184 KB），以及 CFF 字符串扁平化（ADR-0133，中文书样张从 1.27 MB 降到 143 KB）。CFF 子集现在不再携带未使用的 local/global subr，`pdffonts` 仍为 `sub=yes`：
 
 - 按实际使用的 glyph 集合生成子集；
 - 保留 CID/CFF 映射与 ToUnicode；
@@ -265,7 +265,7 @@ Weavon 的 PDF 引擎用 `f64` 坐标、`f64` demerits、系统字体发现、CS
 | Weavon 的 PDF 是“套壳”吗？ | 不是。AST-direct 自研引擎，K-P/CJK/字体/PDF 都是自己的代码。 |
 | Weavon 懂中文吗？ | 懂，而且覆盖 CLReq/JLReq/KLReq；不能低估。 |
 | SOMA 的中文优势还在吗？ | 在，但集中在词级价格、墨距、页底脚注、索引、书籍级默认与确定性。 |
-| SOMA 最大的技术债是什么？ | CFF 子集化、格式广度/集成（hyphenation 与 TrueType 子集已在 5.4 关闭）。 |
+| SOMA 最大的技术债是什么？ | 格式广度与引用/文献语义（CFF 子集、TrueType 子集、hyphenation 均已关闭）。 |
 | Weavon 最大的技术债是什么？ | 页底脚注、书后索引、跨机确定性布局。 |
 | 谁更难被替代？ | 通用转换看 Weavon；中文书籍级排版看 SOMA。 |
 
@@ -304,7 +304,7 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 | 标点 | 全角标点压缩/行边处理生效 | 墨距/trim/禁则生效 |
 | 首行缩进 | CSS 2em | Plex 模板无首行缩进（模板决定） |
 | 页脚页码 | 有 | 有 |
-| 文件大小 | 82 KB | 初次 276 KB；TrueType 紧凑子集后 184 KB（5.4） |
+| 文件大小 | 82 KB | 初次 276 KB；TrueType 紧凑子集后 184 KB；CFF 扁平化后书样张 143 KB（5.4 / ADR-0133） |
 | 本地耗时（3 次最小值） | 0.062 s | 0.049 s |
 
 > 注意：这是单一短样张，字体/模板/页数不同，耗时不构成基准结论。Weavon 的强项是 1 MB 级转换吞吐与 56/83 格式；SOMA 的强项是中文书籍细节。
@@ -314,7 +314,7 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 1. **Weavon 的 PDF 已经“能用且不丑”**：CJK 禁则、标点压缩、hyphenation、目录、命名页、页码都在；它不是“Pandoc + LaTeX”那种拼装货。
 2. **SOMA 的书籍级细节仍然明显**：页底脚注、封面、表格默认样式、代码块整体性、数学观感。这些是“出版级”与“转换级”的差异；但 Weavon 的表格算法本身也有 natural/minimum 列宽，不能简单说它“只会等宽”。
 3. **Weavon 的默认值更偏通用/英文**：目录标题、表格列宽、代码跨页、endnotes 都是“通用转换器”的合理默认，但不是中文书籍的最佳默认。
-4. **Weavon 的字体子集更紧凑**：同题 82 KB vs SOMA 初次 276 KB / 修复后 184 KB；对大批量/网页分发，Weavon 仍有优势，CFF private/subr 是 SOMA 的下一步。
+4. **字体子集已同一量级**：同题 82 KB vs SOMA 书样张 143 KB；剩余差异主要来自目录/索引/脚注结构与两套字体角色，而不是未裁剪的 CFF subr。
 5. **不能把单样张当胜负**：Weavon 的 CJK 代码和测试很扎实（CLReq/JLReq/KLReq、ruby、标点压缩、表格 CJK），它补上页底脚注/索引并非不可能。
 
 ### 5.4 可复现基准（2026-12-10 后续更新）
@@ -324,8 +324,10 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 本次更新同时关闭了 SOMA 的两个技术缺口：
 
 - **TrueType 子集化**：Compact glyph ids + `CIDToGIDMap`；同题 Plex 样张从
-  276 KB 降到 184 KB，`pdffonts` 显示 `sub=yes`。CFF 的 private/subr 区域仍是
-  后续优化项。
+  276 KB 降到 184 KB，`pdffonts` 显示 `sub=yes`。
+- **CFF 子集扁平化**：保留的 charstring 用 Type 2 解释器内联所有 subr 调用，
+  重建不带 `Subrs` 的 private dict，替换 global subr INDEX 为空；中文书样张
+  从 1.27 MB 降到 143 KB，七页逐像素一致（ADR-0133）。
 - **hyphenation**：捆绑 hyph-utf8 en-us 模式集，默认对长小写拉丁词断词；
   `--hyphenation off` 可关，URL/路径/全大写/短词不参与。中文段落里的长英文词
   从 overfull 变为可断。
@@ -335,15 +337,30 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 | 指标 | SOMA | Weavon |
 |---|---:|---:|
 | 页数 | 7（含封面/目录/索引） | 5 |
-| PDF | 约 1.27 MB | 约 119 KB |
-| 3 次最小值 | 约 105 ms | 约 72 ms |
+| PDF | 约 143 KB | 约 119 KB |
+| 3 次最小值 | 约 39 ms | 约 72 ms |
 | 脚注正文页 | 与引用同页 | 文末 endnotes |
 | 索引 | 7 条，stable | 未支持，`[[index:` 字面残留 |
 | 同机 PDF 确定性 | 是 | 是（`SOURCE_DATE_EPOCH=0`） |
 
 结论没有变：**Weavon 仍是通用转换/格式广度的强者；SOMA 的差异化集中在页底脚注、
-索引、书籍级默认、canonical 确定性与小内核。** 新增的 hyphenation 与 TrueType
-子集化让 SOMA 的“成书 PDF”不再有明显短板，但没有改变格式广度的差距。
+索引、书籍级默认、canonical 确定性与小内核。** CFF/TrueType 子集化让 SOMA 的
+“成书 PDF”不再有明显的体积短板，但没有改变格式广度的差距。
+
+## 5.5 互操作：把 Weavon 接到 SOMA 后面
+
+Weavon 说 Pandoc 3.14，可以输出 Pandoc JSON；SOMA 新增 `soma-pandoc` 前端，
+可以直接读同一份 AST（ADR-0134）：
+
+```sh
+weavon notes.md -t json -o notes.json
+soma render --input notes.json --template examples/book/book.yaml --format pdf \
+  --font /path/to/serif.ttc#0 --out notes.pdf
+```
+
+这让两者从“二选一”变成“可以串联”：Weavon 负责读入与格式转换，SOMA 负责
+中文断行、页底脚注、索引与成书。Pandoc JSON 也可由 `pandoc -t json` 直接产生。
+映射与边界见 [`docs/pandoc.md`](../pandoc.md)。
 
 > 运行：`python3 scripts/compare-weavon.py`；说明见
 > [`benchmark-zh/README.md`](benchmark-zh/README.md)。

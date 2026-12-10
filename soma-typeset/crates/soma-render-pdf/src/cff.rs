@@ -10,9 +10,11 @@
 //!   the CID a PDF viewer reads out of the embedded font is the id the text
 //!   operator already writes;
 //! * the FDArray, the private dicts and the local subrs move as one blob, so
-//!   only absolute `Private` offsets are re-encoded. That blob is the remaining
-//!   CFF size item and the reason a CFF subset is still larger than Weavon's
-//!   compacted subset.
+//!   only absolute `Private` offsets are re-encoded. A retained charstring is
+//!   flattened first, inlining every subr call, so the rebuilt font drops the
+//!   local and global subr INDEXes and keeps only its private dicts
+//!   (ADR-0133). If any retained program cannot be flattened, the subset falls
+//!   back to copying the subr region verbatim.
 //!
 //! Only CID-keyed programs are embedded. A name-keyed face would have to be
 //! re-charseted, and that breaks the name lookup `seac` accent composition
@@ -413,14 +415,14 @@ fn charset_sids(data: &[u8], offset: usize, count: usize) -> Result<Vec<u16>, Pd
     Ok(sids)
 }
 
-/// The local subroutines of a name-keyed face, from its single Private DICT.
-fn local_subrs(data: &[u8], cff: &Cff<'_>) -> Result<Option<Index>, PdfError> {
-    let Some(private) = find(&cff.top_dict, OP_PRIVATE) else {
+/// The local subroutines a Private DICT declares, if any.
+fn dict_subrs(data: &[u8], dict: &[Entry]) -> Result<Option<Index>, PdfError> {
+    let Some(private) = find(dict, OP_PRIVATE) else {
         return Ok(None);
     };
     let (offset, end) = private_dict(data, private)?;
-    let dict = parse_dict(data, offset, end)?;
-    let Some(subrs) = find(&dict, OP_SUBRS).and_then(|entry| entry.args.first()) else {
+    let inner = parse_dict(data, offset, end)?;
+    let Some(subrs) = find(&inner, OP_SUBRS).and_then(|entry| entry.args.first()) else {
         return Ok(None);
     };
     let relative = usize::try_from(*subrs).map_err(|_| error("CFF Subrs offset is negative"))?;
@@ -428,6 +430,11 @@ fn local_subrs(data: &[u8], cff: &Cff<'_>) -> Result<Option<Index>, PdfError> {
         .checked_add(relative)
         .ok_or_else(|| error("CFF Subrs offset is out of bounds"))?;
     Ok(Some(read_index(data, start)?))
+}
+
+/// The local subroutines of a name-keyed face, from its single Private DICT.
+fn local_subrs(data: &[u8], cff: &Cff<'_>) -> Result<Option<Index>, PdfError> {
+    dict_subrs(data, &cff.top_dict)
 }
 
 /// The bytes of a private dict itself, without the local subrs after it.
@@ -977,6 +984,56 @@ fn seac_of(
     Ok(machine.seac)
 }
 
+/// Rewrite a charstring with every subroutine call inlined and every hint
+/// dropped. The outline is unchanged, but the program stops naming a local or
+/// global subr, so a subset can drop both INDEXes (ADR-0133).
+fn flatten_program(
+    data: &[u8],
+    locals: Option<&Index>,
+    globals: &Index,
+    program: &[u8],
+) -> Result<Vec<u8>, PdfError> {
+    let mut machine = Type2::new(data, locals, globals);
+    machine.run(program, 0)?;
+    if machine.seac.is_some() {
+        return Err(error("charstring composes a seac accent"));
+    }
+    machine.out.push(14);
+    Ok(machine.out)
+}
+
+/// Flatten one retained glyph, expanding a `seac` composite first when the
+/// face is name-keyed.
+fn flatten_glyph(
+    data: &[u8],
+    charstrings: &Index,
+    locals: Option<&Index>,
+    globals: &Index,
+    program: &[u8],
+    sids: Option<&[u16]>,
+) -> Result<Vec<u8>, PdfError> {
+    let Some(seac) = seac_of(data, locals, globals, program)? else {
+        return flatten_program(data, locals, globals, program);
+    };
+    let sids = sids.ok_or_else(|| {
+        error("a seac composite needs an explicit charset to find its components")
+    })?;
+    let base = resolve_seac(sids, seac[2])? as usize;
+    let accent = resolve_seac(sids, seac[3])? as usize;
+    if base >= charstrings.count() || accent >= charstrings.count() {
+        return Err(error("a seac composite refers past the last glyph"));
+    }
+    expand_seac(
+        data,
+        locals,
+        globals,
+        charstrings.item(data, base),
+        charstrings.item(data, accent),
+        seac[0],
+        seac[1],
+    )
+}
+
 /// Draw `base` and `accent` as one outline, with the accent at `(adx, ady)`.
 fn expand_seac(
     data: &[u8],
@@ -1074,17 +1131,74 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
     let kept = order.len();
     let cid_count = order.last().map_or(1, |gid| usize::from(*gid) + 1);
 
+    // 1. Try to flatten every retained program. Inlining the subroutines lets
+    //    the rebuilt font drop every local and global subr, which is the bulk
+    //    of a CJK CFF subset. If any program uses a construct the flattener
+    //    does not understand, fall back to the verbatim program and the source
+    //    subr region instead of failing the whole font.
+    let fdarray_offset = if cid {
+        Some(
+            find(&cff.top_dict, OP_FDARRAY)
+                .and_then(|entry| entry.args.first())
+                .and_then(|value| usize::try_from(*value).ok())
+                .ok_or_else(|| error("CID-keyed CFF has no FDArray"))?,
+        )
+    } else {
+        None
+    };
+    let fd_of_glyph: Option<Vec<u8>> = match (cid, find(&cff.top_dict, OP_FDSELECT)) {
+        (true, Some(entry)) => {
+            let offset = usize::try_from(entry.args[0])
+                .map_err(|_| error("CFF FDSelect offset is negative"))?;
+            Some(fd_per_glyph(data, offset, count)?)
+        }
+        _ => None,
+    };
+    let locals_per_fd: Vec<Option<Index>> = if let Some(offset) = fdarray_offset {
+        let fdarray = read_index(data, offset)?;
+        let mut locals = Vec::with_capacity(fdarray.count());
+        for index in 0..fdarray.count() {
+            let dict = parse_dict(data, fdarray.starts[index], fdarray.starts[index + 1])?;
+            locals.push(dict_subrs(data, &dict)?);
+        }
+        locals
+    } else {
+        vec![local_subrs(data, &cff)?]
+    };
+    let sids = if !cid && charset_offset >= 3 {
+        Some(charset_sids(data, charset_offset, count)?)
+    } else {
+        None
+    };
+    let flattened: Option<Vec<Vec<u8>>> = 'flatten: {
+        let mut programs = Vec::with_capacity(kept);
+        for gid in &order {
+            let gid = *gid as usize;
+            let fd = fd_of_glyph.as_ref().map_or(0, |per| per[gid] as usize);
+            let locals = locals_per_fd.get(fd).and_then(|value| value.as_ref());
+            let program = charstrings.item(data, gid);
+            match flatten_glyph(
+                data,
+                &charstrings,
+                locals,
+                &cff.global,
+                program,
+                sids.as_deref(),
+            ) {
+                Ok(flat) => programs.push(flat),
+                Err(_) => break 'flatten None,
+            }
+        }
+        Some(programs)
+    };
+
     // A name-keyed face loses its glyph names when the charset becomes
-    // identity, so a `seac` composite is drawn out instead of referenced.
+    // identity, so a `seac` composite is drawn out instead of referenced. A
+    // flattened program already contains the expanded composite.
     let mut expanded: Vec<Option<Vec<u8>>> = Vec::new();
-    if !cid {
+    if flattened.is_none() && !cid {
         let locals = local_subrs(data, &cff)?;
         let mut owned: Vec<Option<Vec<u8>>> = vec![None; count];
-        let sids = if charset_offset >= 3 {
-            Some(charset_sids(data, charset_offset, count)?)
-        } else {
-            None
-        };
         for (gid, &keep) in include.iter().enumerate() {
             if !keep {
                 continue;
@@ -1093,7 +1207,7 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
             let Some(seac) = seac_of(data, locals.as_ref(), &cff.global, program)? else {
                 continue;
             };
-            let sids = sids.as_ref().ok_or_else(|| {
+            let sids = sids.as_deref().ok_or_else(|| {
                 error("a seac composite needs an explicit charset to find its components")
             })?;
             let base = resolve_seac(sids, seac[2])? as usize;
@@ -1125,21 +1239,22 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
 
     // 2. CharStrings, compacted; unused glyphs are gone rather than blanked.
     let mut programs: Vec<&[u8]> = Vec::with_capacity(kept);
-    for gid in &order {
-        let gid = *gid as usize;
-        let drawn = expanded.get(gid).and_then(|value| value.as_deref());
-        programs.push(drawn.unwrap_or_else(|| charstrings.item(data, gid)));
+    if let Some(flat) = &flattened {
+        programs.extend(flat.iter().map(Vec::as_slice));
+    } else {
+        for gid in &order {
+            let gid = *gid as usize;
+            let drawn = expanded.get(gid).and_then(|value| value.as_deref());
+            programs.push(drawn.unwrap_or_else(|| charstrings.item(data, gid)));
+        }
     }
     let charstrings_data = write_index(&programs);
 
     // 3. FDSelect is rewritten into the compact id space. A CID-keyed face maps
     //    original ids to font dicts; a converted face gets a single range.
     let mut fdselect_owned = Vec::new();
-    let fdselect: &[u8] = match (cid, find(&cff.top_dict, OP_FDSELECT)) {
-        (true, Some(entry)) => {
-            let offset = usize::try_from(entry.args[0])
-                .map_err(|_| error("CFF FDSelect offset is negative"))?;
-            let per_glyph = fd_per_glyph(data, offset, count)?;
+    let fdselect: &[u8] = match (cid, fd_of_glyph.as_deref()) {
+        (true, Some(per_glyph)) => {
             let compact: Vec<u8> = order.iter().map(|gid| per_glyph[*gid as usize]).collect();
             fdselect_owned = write_fdselect(&compact);
             &fdselect_owned
@@ -1191,7 +1306,40 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
     if region_end < region_start || region_end > data.len() {
         return Err(error("CFF private dicts are out of bounds"));
     }
-    let region = &data[region_start..region_end];
+
+    // A flattened font no longer calls a subr, so every private dict is
+    // rewritten without its `Subrs` entry and the local-subr INDEXes vanish.
+    // Entries are copied byte for byte, which keeps real-number operands.
+    let rebuilt_private: Option<Vec<Vec<u8>>> = if flattened.is_some() {
+        let mut blobs = Vec::with_capacity(font_dicts.len());
+        for (fd, dict) in font_dicts.iter().enumerate() {
+            let Some(private) = find(dict, OP_PRIVATE) else {
+                blobs.push(Vec::new());
+                continue;
+            };
+            let size = usize::try_from(private.args[0])
+                .map_err(|_| error("CFF Private size is negative"))?;
+            let offset = private_offsets.get(fd).copied().unwrap_or(private.args[1]);
+            let offset =
+                usize::try_from(offset).map_err(|_| error("CFF Private offset is negative"))?;
+            blobs.push(rebuild_private(data, offset, size)?);
+        }
+        Some(blobs)
+    } else {
+        None
+    };
+    let mut private_starts = Vec::with_capacity(font_dicts.len());
+    let mut rebuilt_region = Vec::new();
+    if let Some(blobs) = &rebuilt_private {
+        for blob in blobs {
+            private_starts.push(rebuilt_region.len());
+            rebuilt_region.extend_from_slice(blob);
+        }
+    }
+    let region = match &rebuilt_private {
+        Some(_) => rebuilt_region.as_slice(),
+        None => &data[region_start..region_end],
+    };
 
     // 5. Strings; a converted name-keyed face needs Adobe/Identity.
     let mut strings: Vec<&[u8]> = (0..cff.strings.count())
@@ -1209,11 +1357,25 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
 
     // 6. Sizes do not depend on the offsets: every patch is a five-byte int.
     let top_size = build_top(&cff, ros.as_deref(), &Offsets::default(), cid_count).len();
-    let fdarray_size = build_fdarray(&font_dicts, data, region_start, &Offsets::default()).len();
+    let fdarray_size = build_fdarray(
+        &font_dicts,
+        data,
+        region_start,
+        &Offsets::default(),
+        None,
+        &[],
+    )
+    .len();
 
     let mut offsets = Offsets::default();
     let mut position = cff.name.end + top_size + strings_data.len();
-    position += cff.global.end - cff.strings.end;
+    let global_len = if rebuilt_private.is_some() {
+        // An empty INDEX replaces the global subrs; nothing calls them now.
+        2
+    } else {
+        cff.global.end - cff.strings.end
+    };
+    position += global_len;
     offsets.charset = position as i32;
     position += charset.len();
     offsets.fdselect = position as i32;
@@ -1225,7 +1387,14 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
     offsets.region = position as i32;
 
     let top = build_top(&cff, ros.as_deref(), &offsets, cid_count);
-    let fdarray = build_fdarray(&font_dicts, data, region_start, &offsets);
+    let fdarray = build_fdarray(
+        &font_dicts,
+        data,
+        region_start,
+        &offsets,
+        rebuilt_private.as_deref(),
+        &private_starts,
+    );
     debug_assert_eq!(top.len(), top_size);
     debug_assert_eq!(fdarray.len(), fdarray_size);
 
@@ -1234,7 +1403,11 @@ pub(crate) fn subset(data: &[u8], used: &[u16], num_glyphs: u16) -> Result<Vec<u
     out.extend_from_slice(&data[..cff.name.end]);
     out.extend_from_slice(&top);
     out.extend_from_slice(&strings_data);
-    out.extend_from_slice(&data[cff.strings.end..cff.global.end]);
+    if rebuilt_private.is_some() {
+        out.extend_from_slice(&[0, 0]);
+    } else {
+        out.extend_from_slice(&data[cff.strings.end..cff.global.end]);
+    }
     debug_assert_eq!(out.len(), offsets.charset as usize);
     out.extend_from_slice(&charset);
     out.extend_from_slice(fdselect);
@@ -1335,15 +1508,28 @@ fn build_fdarray(
     data: &[u8],
     region_start: usize,
     offsets: &Offsets,
+    rebuilt: Option<&[Vec<u8>]>,
+    starts: &[usize],
 ) -> Vec<u8> {
     let mut items: Vec<Vec<u8>> = Vec::with_capacity(font_dicts.len());
-    for dict in font_dicts {
+    for (fd, dict) in font_dicts.iter().enumerate() {
         let mut out = Vec::new();
         for entry in dict {
             if entry.op == OP_PRIVATE {
-                let old = usize::try_from(entry.args[1]).unwrap_or(region_start);
-                let new = offsets.region + old.saturating_sub(region_start) as i32;
-                put_entry(OP_PRIVATE, &[entry.args[0], new], &mut out);
+                let (size, address) = match rebuilt {
+                    Some(blobs) => (
+                        blobs.get(fd).map_or(0, Vec::len) as i32,
+                        offsets.region + starts.get(fd).copied().unwrap_or(0) as i32,
+                    ),
+                    None => {
+                        let old = usize::try_from(entry.args[1]).unwrap_or(region_start);
+                        (
+                            entry.args[0],
+                            offsets.region + old.saturating_sub(region_start) as i32,
+                        )
+                    }
+                };
+                put_entry(OP_PRIVATE, &[size, address], &mut out);
             } else {
                 out.extend_from_slice(&data[entry.raw.0..entry.raw.1]);
             }
@@ -1352,6 +1538,23 @@ fn build_fdarray(
     }
     let items: Vec<&[u8]> = items.iter().map(|item| item.as_slice()).collect();
     write_index(&items)
+}
+
+/// Copy a private dict without its `Subrs` entry, so the rebuilt font has no
+/// local subroutines left to reference.
+fn rebuild_private(data: &[u8], offset: usize, size: usize) -> Result<Vec<u8>, PdfError> {
+    let end = offset
+        .checked_add(size)
+        .filter(|end| *end <= data.len())
+        .ok_or_else(|| error("CFF Private dict is out of bounds"))?;
+    let dict = parse_dict(data, offset, end)?;
+    let mut out = Vec::new();
+    for entry in &dict {
+        if entry.op != OP_SUBRS {
+            out.extend_from_slice(&data[entry.raw.0..entry.raw.1]);
+        }
+    }
+    Ok(out)
 }
 
 fn private_arguments(entry: &Entry) -> Result<(i32, usize), PdfError> {
@@ -1419,6 +1622,32 @@ mod tests {
     const CID: &[u8] = include_bytes!("../tests/fixtures/tiny-cff.otf");
     const NAME: &[u8] = include_bytes!("../tests/fixtures/tiny-cff-name.otf");
     const SEAC: &[u8] = include_bytes!("../tests/fixtures/tiny-cff-seac.otf");
+
+    #[test]
+    fn a_subset_drops_every_subroutine() {
+        let source = cff_table(CID);
+        let program = subset(source, &[1, 3], 6).expect("subset");
+        let cff = Cff::parse(&program).expect("parsed");
+        assert_eq!(cff.global.count(), 0, "no global subrs are referenced");
+        let fdarray = read_index(
+            &program,
+            find(&cff.top_dict, OP_FDARRAY).unwrap().args[0] as usize,
+        )
+        .expect("fdarray");
+        for fd in 0..fdarray.count() {
+            let dict = parse_dict(&program, fdarray.starts[fd], fdarray.starts[fd + 1])
+                .expect("font dict");
+            let Some(private) = find(&dict, OP_PRIVATE) else {
+                continue;
+            };
+            let (offset, end) = private_dict(&program, private).expect("private");
+            let inner = parse_dict(&program, offset, end).expect("private dict");
+            assert!(
+                find(&inner, OP_SUBRS).is_none(),
+                "the private dict must not point at a local subr INDEX"
+            );
+        }
+    }
 
     #[test]
     fn an_index_round_trips() {

@@ -1,0 +1,18 @@
+[package]
+name = "soma-pandoc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pandoc JSON AST front end: Pandoc JSON -> DocIR"
+
+[dependencies]
+soma-doc = { path = "../soma-doc" }
+soma-html = { path = "../soma-html" }
+soma-latex = { path = "../soma-latex" }
+
+[dev-dependencies]
+soma-core = { path = "../soma-core" }
+soma-layout = { path = "../soma-layout" }
+soma-template = { path = "../soma-template" }

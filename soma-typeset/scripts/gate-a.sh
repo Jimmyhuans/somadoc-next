@@ -71,10 +71,10 @@ check_deps soma-diagram "soma-diagram soma-core soma-doc soma-math soma-tikz"
 check_deps soma-render-html "soma-render-html soma-core soma-layout soma-template"
 check_deps soma-render-svg "soma-render-svg soma-core soma-layout soma-template"
 check_deps soma-render-pdf "soma-render-pdf soma-core soma-layout soma-template"
-check_deps soma-cli "soma-cli soma-core soma-doc soma-docx soma-engine soma-html soma-hyphen soma-latex soma-layout soma-diagram soma-md soma-metrics soma-render-html soma-render-svg soma-render-pdf soma-template"
+check_deps soma-cli "soma-cli soma-core soma-doc soma-docx soma-engine soma-html soma-hyphen soma-latex soma-layout soma-diagram soma-md soma-pandoc soma-metrics soma-render-html soma-render-svg soma-render-pdf soma-template"
 check_deps soma-docx "soma-docx soma-doc"
 
-for crate in soma-engine soma-layout soma-highlight soma-tikz soma-diagram soma-md soma-html soma-latex soma-math soma-metrics soma-render-html soma-render-svg soma-render-pdf soma-docx soma-hyphen; do
+for crate in soma-engine soma-layout soma-highlight soma-tikz soma-diagram soma-md soma-pandoc soma-html soma-latex soma-math soma-metrics soma-render-html soma-render-svg soma-render-pdf soma-docx soma-hyphen; do
     if grep -q 'extern crate std' "crates/$crate/src/lib.rs"; then
         echo "$crate must stay no_std" >&2
         exit 1
