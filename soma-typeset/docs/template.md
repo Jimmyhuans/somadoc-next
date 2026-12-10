@@ -413,7 +413,9 @@ colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发
 `SOMA_PLEX_REGULAR` / `SOMA_PLEX_BOLD` / `SOMA_PLEX_MONO` 指向 Noto Sans CJK
 或 Source Han，并用同一组 `--face` 参数重生度量表即可；`scripts/noto.sh`
 就是这份替换的现成示例（输出 `examples/templates/out/noto.pdf`）。Noto 的
-覆盖与许可见 `docs/fonts.md`。脚本排出：
+覆盖与许可见 `docs/fonts.md`。Plex 默认 `header: 0`；要打开运行页眉，把
+`page.header` 设为 `8mm`、`header-text: running-title`（或定义一个只在该章
+使用的 master）即可，不需要改引擎。脚本排出：
 
 - `examples/templates/out/plex.pdf`：`examples/book/full.tex` 的全能力样张；
 - `examples/templates/out/code.pdf`：`examples/templates/code.md` 的
