@@ -1,11 +1,12 @@
 #!/bin/sh
 # Assemble the static fonts browser-local mode expects under dist/fonts/v2.
 #
-#   SOMA_FONT_DIR=/path/to/fonts bash scripts/local-assets.sh
+#   bash scripts/local-assets.sh
 #
-# The five faces are discovered with `fc-match`; set the SOMA_*_FONT
-# variables (for example SOMA_SERIF_REGULAR) to point at a specific file.
-# Requires `pyftsubset` (pip install fonttools). The CJK faces are GB2312
+# Faces are discovered with `fc-match`; override one with SOMA_PLEX_REGULAR,
+# SOMA_SERIF_REGULAR, SOMA_MONO_REGULAR, SOMA_MATH_FACE (and the matching
+# _BOLD variables). Requires `pyftsubset` (pip install fonttools). The CJK
+# faces are GB2312
 # levels 1+2 (6 763 characters), following the huans somadoc lab: the proof and
 # PDF share the same files, so exporting does not download a second face and no
 # coverage check is needed. Characters outside GB2312 render as empty boxes.
