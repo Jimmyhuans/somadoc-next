@@ -76,7 +76,7 @@ reader -> Pandoc AST -> filters/transformations -> writer
 1. **页底脚注**：Weavon 的 notes 是文末 endnotes（我们在样张中确认），不是随页面空间动态调整的页底脚注。对中文书籍/技术文档，这是明显差异。
 2. **书后索引**：未在 PDF 引擎/文档中发现 back-of-book index 生成；没有 `\index` 语义、拼音排序、see/see also、页码区间合并。
 3. **封面/版权页/扉页**：可以用命名页 + CSS/HTML 做，但没有 SOMA 那种模板级 cover/colophon 语义。
-4. **内容感知表格**：样张默认等宽列；SOMA 按内容/破折号数量分配列宽。Weavon 可以通过 CSS 指定列宽，但默认不“懂”中文短列+长列。
+4. **表格默认样式更通用**：本样张三列接近等宽；SOMA 的三线表/自然宽度/续页表头更贴中文出版。Weavon 本身有 natural/minimum 列宽与 CSS 列宽，差异需在更多中文表格上验证。
 5. **中文词级断行价格**：Weavon 有 UAX #14 + CJK 禁则 + K-P，但未看到类似 SOMA 的“常见中文词内部断点加价”的词表/代价项；它更接近标准 K-P + 禁则。
 6. **确定性布局哈希**：Weavon 用 f64 布局、系统字体发现、CSS 排版；`SOURCE_DATE_EPOCH` 能固定日期，但不是“跨机器 canonical 布局字节”的公开契约。SOMA 的整数定点 + canonical 哈希是更强的可复核性。
 7. **极小可嵌入内核**：Weavon 的 WASM 是完整转换器（2.59 MB gzip），不是 65 KB 级别的纯断行切片。
@@ -152,10 +152,10 @@ reader -> Pandoc AST -> filters/transformations -> writer
 | 中文词级断行价格 | 未见于公开文档 | 有 | SOMA 差异化 |
 | 页底脚注 | 文末 endnotes | 页底脚注 | SOMA 明显领先 |
 | 书后索引 | 未见 | 拼音/see/页码区间 | SOMA 明显领先 |
-| 目录 | 有（默认 “Contents”） | 有（book 模板） | 平；SOMA 更中文化 |
+| 目录 | 有（可设 `toc-title`） | 有（book 模板） | 平；SOMA 更中文化 |
 | 封面/版权页 | CSS 命名页可做 | 模板级 cover/colophon | SOMA 更产品化 |
 | 页 masters/命名页 | CSS Paged Media | YAML masters | 平；Weavon 更 CSS 灵活 |
-| 表格 | CSS 表格，默认等宽 | 内容感知、三线表、续页表头 | SOMA 更中文出版 |
+| 表格 | CSS 表格 + natural/minimum 列宽 | 内容感知、三线表、续页表头 | SOMA 更中文出版 |
 | 数学 | TeX → MathML/SVG；PDF 绘制 | 原生 TeX 子集布局 | SOMA 更 LaTeX-like（样张观察） |
 | 图 | Mermaid/DOT/d2 → SVG | Mermaid/DOT/xmind → 矢量 | Weavon 类型更多；SOMA xmind/TikZ |
 | TikZ | 无原生（Typst reader/writer 不是 TikZ） | 有 TikZ 子集 | SOMA 领先 |
@@ -167,6 +167,106 @@ reader -> Pandoc AST -> filters/transformations -> writer
 | 确定性输出 | 未公开跨机 canonical 布局 | 整数 + canonical + 同哈希 | SOMA 领先 |
 | 安装/发布 | 安装器、crates.io、多平台 | 源码/静态站 | Weavon 领先 |
 | 性能基准 | 53× Pandoc，完整矩阵 | K-P/PDF 局部基准 | Weavon 更完整；SOMA 不与其比吞吐 |
+
+---
+
+## 4.5 技术拆解：实现层面的真实差异
+
+这一节不看宣传语，只看代码路径与可观察结果。
+
+### 4.5.1 断行：两种 K-P 哲学
+
+| 维度 | Weavon | SOMA |
+|---|---|---|
+| 数值 | `f64` 点值、`f64` demerits | 1/4096 em 整数、整数代价 |
+| 代价 | TeX 式 `(line_penalty + badness)^2` + flagged/fitness demerits | 加法加权代价，逐项可解释 |
+| 可行性 | 多 pass：tight → hyphenated → emergency → greedy fallback | Normal → Emergency → ForbiddenRescue → Greedy |
+| 剪枝 | active-node + 工作量预算（16,384 items / 250k 评估） | 先 O(n²) 全量，保留正确性；剪枝另立阶段 |
+| 断词 | Liang/Knuth hyphenation，hyphen penalty 50 | 不做 hyphenation；拉丁词按词/分隔符处理 |
+| 中文词价 | UAX #14 + CJK 禁则；未见词级价格 | 常见中文词内部断点加价 |
+| 行间 fitness | 有；相邻行 fitness 差 >1 有 demerits | MVP 不进 DP 状态 |
+| 兼容性 | 与 Pandoc/TeX 习惯接近 | 为中文控制力与整数复现性设计 |
+
+**技术判断：** Weavon 的 K-P 更接近 TeX 原教旨，fitness/flagged 处理成熟；SOMA 的 K-P 更“中文可调”，代价项独立、整数可复现。两者不是谁更先进，而是优化目标不同：Weavon 追求通用排版与 Pandoc 生态，SOMA 追求中文可控与跨端一致。
+
+**SOMA 的技术缺口：** 没有 hyphenation，长英文词在窄行只能靠词内断点或溢出；Weavon 的 Liang 模式是实打实的优势。SOMA 如果要做英文技术书，需要补 hyphenation 或明确“不断词”的边界。
+
+### 4.5.2 中文：Weavon 不是“没有 CJK”
+
+Weavon 的 `crates/weavon-pdf/src/embedded/cjk.rs` 实现了：
+
+- `text-autospace`：CJK 与拉丁/数字之间的 1/4 em 间距（排除 Hangul 助词与显式空格）；
+- `text-spacing-trim`：相邻全角标点压缩、行首开标点/行尾闭标点 trim，释放宽度参与对齐；
+- CLReq/JLReq/KLReq 禁则与 `——`/`……` 不可分；
+- ruby、CJK 表格单元格、两栏；
+- K-P 内部把 CJK 标点/间距作为 glue/penalty 处理。
+
+SOMA 的实现重点不同：
+
+- 标点对（`。”（`、`），`、`“（`）按**实际墨迹**测量目标间隙；
+- 行边 trim 与压缩是分开的代价项；
+- 中文词内部断点有词表价格；
+- 中英边界偏差进入代价模型。
+
+**技术判断：** 在“禁则 + 标点压缩 + 中英间距”这一层，两者都认真做了，Weavon 甚至覆盖 JLReq/KLReq；SOMA 的差异在“词级价格 + 墨距 + 可解释代价”，不是“有没有中文规则”。对外不能说“Weavon 不懂中文”，那是错的。
+
+### 4.5.3 表格：Weavon 也有 natural/minimum 列宽
+
+Weavon 的 `column_widths()` 使用 `natural` 与 `minimum` 两组宽度，并在 `available` 内分配；它支持 `col_specs` 相对宽度、最小列宽、跨列。SOMA 也有内容感知表格与三线表。
+
+**技术判断：** 表格算法不是决定性差距；差距在**默认样式与中文出版习惯**（三线表、短列+长列、续页表头、跨页行带）。本样张 Weavon 三列接近等宽，是因为 natural/minimum 在该内容下接近；不能据此说它“只会等宽”。
+
+### 4.5.4 脚注：这是架构级差异
+
+Weavon 的 `layout.rs` 只有 `endnotes()`：把 note 收集到文末，输出 “Notes/注” 区。SOMA 的脚注是页面流的一部分：脚注高度影响页面可用空间，分页点随之移动。
+
+**技术判断：** 这不是“样式差异”，是分页模型差异。页底脚注要求布局器在每页同时求解正文与脚注，难度高于文末 endnotes。Weavon 补这个能力需要改分页器，不是加一个 CSS 属性。
+
+### 4.5.5 索引：Weavon 没有书后索引模型
+
+Pandoc AST 没有索引条目语义；Weavon 的 PDF 引擎也没有 back-of-book index 生成。SOMA 有 `Inline::Index`、拼音排序、see/see also、子条目、页码区间合并。
+
+**技术判断：** 索引是“内容语义 + 多页聚合 + 排序规则”的组合，不是排版样式；SOMA 的领先是结构性的。
+
+### 4.5.6 字体与 PDF：Weavon 的子集更彻底
+
+`pdffonts` 观察：
+
+- Weavon 样张嵌入 8 个字体，全部 `sub=yes`，PDF 82 KB；
+- SOMA 样张嵌入 5 个字体，`pdffonts` 标记全部 `sub=no`，PDF 276 KB。
+
+从 `pdffonts` 看，SOMA 的 PDF 没有做字形子集化（或至少没有标记为 subset），而 Weavon 做了；同题 PDF 小 3 倍多。SOMA 应检查/实现字形子集化，这是可以立刻补的技术债：
+
+- 按实际使用的 glyph 集合生成子集；
+- 保留 CID/CFF 映射与 ToUnicode；
+- 门禁增加“同内容 PDF 体积上限”。
+
+**技术判断：** 这不是排版质量差异，是分发成本差异；对网页预览、邮件附件、批量导出都很重要。
+
+### 4.5.7 确定性：SOMA 的结构性优势
+
+Weavon 的 PDF 引擎用 `f64` 坐标、`f64` demerits、系统字体发现、CSS 级联；`SOURCE_DATE_EPOCH` 能固定时间戳，但不是“跨机器布局字节一致”的公开契约。SOMA 用整数、canonical JSON、native/wasm 同哈希，布局结果本身可复核。
+
+**技术判断：** 对普通文档，Weavon 的复现性够用；对出版/审计/回归，SOMA 的整数 + canonical 是更强的工程保证。代价是 SOMA 的表达力和格式广度受限。
+
+### 4.5.8 性能与 WASM：不是同一场比赛
+
+- Weavon 的强项是“转换吞吐”：reader → AST → writer，1 MB Markdown 到 HTML 33 ms、53× Pandoc。
+- SOMA 的强项是“排版质量与小内核”：65 KB gzip 的 K-P 切片、整数 DP、行盒/标点/中文规则。
+- 同题短中文样张：Weavon 62 ms、SOMA 49 ms；样本太小，不能外推。
+
+**技术判断：** 不要用 Weavon 的 53× 基准去否定 SOMA，也不要用 SOMA 的小内核去否定 Weavon 的完整转换器。两者优化的是不同路径。
+
+### 4.5.9 技术结论
+
+| 问题 | 答案 |
+|---|---|
+| Weavon 的 PDF 是“套壳”吗？ | 不是。AST-direct 自研引擎，K-P/CJK/字体/PDF 都是自己的代码。 |
+| Weavon 懂中文吗？ | 懂，而且覆盖 CLReq/JLReq/KLReq；不能低估。 |
+| SOMA 的中文优势还在吗？ | 在，但集中在词级价格、墨距、页底脚注、索引、书籍级默认与确定性。 |
+| SOMA 最大的技术债是什么？ | 字体子集化、hyphenation、格式广度/集成。 |
+| Weavon 最大的技术债是什么？ | 页底脚注、书后索引、跨机确定性布局。 |
+| 谁更难被替代？ | 通用转换看 Weavon；中文书籍级排版看 SOMA。 |
 
 ---
 
@@ -194,10 +294,10 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 |---|---|---|
 | 页数 | 2 页 | 3 页（含自动封面） |
 | 封面 | 标题/作者/日期在首页顶部 | 独立封面页 |
-| 目录 | 有；“Contents” 未本地化 | Plex 默认无目录；book 模板有中文目录 |
+| 目录 | 有；本样张默认 “Contents”（可设 `toc-title`） | Plex 默认无目录；book 模板有中文目录 |
 | 脚注 | 文末 “注” 区，endnotes | 页底脚注 + 分隔线 + 编号 |
-| 表格列宽 | 默认三列等宽 | 按内容自然分配（紧凑） |
-| 代码块 | 跨页拆开（`println!` 与 `}` 到下一页） | 本样张保持完整一页 |
+| 表格列宽 | 本样张三列接近等宽（算法有 natural/minimum） | 内容感知/中文出版表型（紧凑） |
+| 代码块 | 默认允许跨页（可 `break-inside: avoid`） | 本样张保持完整一页 |
 | 数学 | 积分/矩阵可读，字号略小 | 积分/矩阵更接近 LaTeX 视觉 |
 | 中文断行 | K-P + 禁则，整体可读；英文长词自动 hyphenation | K-P + 中文规则，整体可读；英文长词按词处理 |
 | 标点 | 全角标点压缩/行边处理生效 | 墨距/trim/禁则生效 |
@@ -211,7 +311,7 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 ### 5.3 观察结论
 
 1. **Weavon 的 PDF 已经“能用且不丑”**：CJK 禁则、标点压缩、hyphenation、目录、命名页、页码都在；它不是“Pandoc + LaTeX”那种拼装货。
-2. **SOMA 的书籍级细节仍然明显**：页底脚注、封面、内容感知表格、代码块整体性、数学观感。这些是“出版级”与“转换级”的差异。
+2. **SOMA 的书籍级细节仍然明显**：页底脚注、封面、表格默认样式、代码块整体性、数学观感。这些是“出版级”与“转换级”的差异；但 Weavon 的表格算法本身也有 natural/minimum 列宽，不能简单说它“只会等宽”。
 3. **Weavon 的默认值更偏通用/英文**：目录标题、表格列宽、代码跨页、endnotes 都是“通用转换器”的合理默认，但不是中文书籍的最佳默认。
 4. **Weavon 的字体子集更紧凑**：同题 82 KB vs SOMA 约 276 KB；对大批量/网页分发，这是 Weavon 的实际优势。
 5. **不能把单样张当胜负**：Weavon 的 CJK 代码和测试很扎实（CLReq/JLReq/KLReq、ruby、标点压缩、表格 CJK），它补上页底脚注/索引并非不可能。
@@ -257,11 +357,11 @@ Weavon 有完整的“53× Pandoc”基准与可复现的 benchmark 结果页；
 | 页底脚注 | 学术/技术书常见；脚注占页面空间，影响分页 | 有，参与页面求解 | 文末 endnotes |
 | 书后索引 | 中文出版/专业书必备 | 拼音排序、see/see also、页码区间 | 未见 |
 | 封面/版权页/colophon | 成书感/品牌 | 模板级 | CSS 可做，非语义 |
-| 内容感知表格 | 中文短列+长列常见 | 按内容/破折号分配 | 默认等宽，需手写 CSS |
+| 表格默认样式 | 中文短列+长列常见 | 内容感知、三线表、续页表头 | Weavon 有 natural/minimum，但默认更通用 |
 | 中文词级断行 | 避免“一句话”被拆成“一句/话” | 词表加价 | UAX14+禁则，未见词价 |
 | 字体审计 | 中文字体质量差异大 | 2,982 面评分、硬门槛 | 系统 fallback/字体包，无正文评分 |
 | 数学观感 | 技术书/论文 | 原生 TeX 子集、LaTeX-like | MathML/SVG，样张略小 |
-| 代码块整体性 | 技术书代码跨页难读 | 本样张保持完整 | 默认跨页拆开 |
+| 代码块整体性 | 技术书代码跨页难读 | 本样张保持完整 | 默认允许跨页，可用 CSS 控制 |
 | 确定性 | 出版/审计/回归 | 整数 + canonical + 同哈希 | f64 + 系统字体发现 |
 
 ### 7.2 确定性是可复现出版的基础
