@@ -472,7 +472,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   </g>
 </svg>
 <figcaption><b>图 3 · 测试分布（2026-11-25 分层快照）。</b>按 crate 单独跑 <code>cargo test -p &lt;crate&gt; --all-targets</code> 汇总得 917 个通过（另有 1 个 ignored），
-当前 <code>cargo test --workspace</code> 报告 <b>1,079 passed / 1 ignored</b>；新增测试集中在 Studio、字体子集与 PDF 导出。
+当前 <code>cargo test --workspace</code> 报告 <b>1,078 passed / 1 ignored</b>；新增测试集中在 Studio、字体子集与 PDF 导出。
 分布用于看重心，不作门禁。</figcaption>
 </figure>
 
@@ -759,7 +759,7 @@ bash scripts/studio.sh         # S1–S11（服务端模式）
 bash scripts/web.sh            # W1–W6（浏览器切片）
 SOMA_FONT_DIR=/path/to/fonts \
   bash scripts/local-assets.sh # GB2312 v2 字体 + welcome.md
-cargo test --workspace         # 1,079 passed / 1 ignored
+cargo test --workspace         # 1,078 passed / 1 ignored
 # 本地 S12：打开 https://somadoc.art/?selftest=1&theme=dark</pre>
 </section>
 
@@ -850,7 +850,7 @@ Axum 的 <code>soma-studio</code> 只保留文件读写、字体服务和可选�
 
 <h3>10.2 验证与数字</h3>
 <ul>
-  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,079 passed / 1 ignored</b>；共 146 份 ADR、29 个 crate、101,640 行 Rust。</li>
+  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,078 passed / 1 ignored</b>；共 146 份 ADR、29 个 crate、101,640 行 Rust。</li>
   <li><b>浏览器门禁：</b>公网 <code>?selftest=1</code> → S1–S10 + S12–S17 全过；S12 为本地 PDF 120 KB / 50 ms，S13 为浏览器 File 打开 HTML 并重建，S14 为源文诊断面板 + 波浪线 + 点击定位，S15–S17 为模板预设/保存与宋体 PDF。</li>
   <li><b>静态门禁：</b><code>scripts/static.sh</code> → 无 Axum 的文件服务器上 S1/S3–S10/S12–S17 全过；会话 0 次 <code>/api</code>；<code>/api/health</code> 为 404。</li>
   <li><b>服务端门禁：</b><code>scripts/studio.sh</code> → S1–S11 全过；S2/S11 在本地模式按设计跳过。</li>
