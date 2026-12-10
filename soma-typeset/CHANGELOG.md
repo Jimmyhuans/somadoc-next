@@ -2,6 +2,13 @@
 
 ## Unreleased — 2026-12-10
 
+- A full-width mark now sets the punctuation budget even when the other
+  glyph is a narrow ASCII quote or bracket. `。"` uses the full-width tight
+  target, so the closing quote hugs the period, and the following Han text
+  keeps the third-em outside breath. If a blank side is below its target the
+  layout adds fixed width instead of only squeezing. `rulesVersion` 10
+  (ADR-0145).
+
 - Block quotes centre their text in the Plex default; the block keeps its
   2 em insets, so the stanza itself sits on the page's optical axis.
 - Code panels are centred by equal 2 em insets. Code inside stays

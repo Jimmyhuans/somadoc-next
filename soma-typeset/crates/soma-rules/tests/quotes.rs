@@ -77,3 +77,18 @@ fn apostrophes_inside_latin_words_stay_in_the_word() {
         "a word-internal apostrophe is not a standalone quote atom"
     );
 }
+
+#[test]
+fn a_straight_quote_pair_after_a_colon_keeps_its_orientation() {
+    let text =
+        "却说甄士隐俱听得明白，遂不禁上前施礼，笑问道：\"二位仙师请了。\"那甄士隐听了，也便起身。";
+    let paragraph = paragraph_from_text(text, justified_style(Width::from_em(10)), StyleId(0))
+        .expect("paragraph");
+    let classes: Vec<_> = paragraph
+        .atoms
+        .iter()
+        .filter(|atom| atom.text == "\"")
+        .map(|atom| atom.class)
+        .collect();
+    assert_eq!(classes, [PunctClass::Open, PunctClass::Close]);
+}

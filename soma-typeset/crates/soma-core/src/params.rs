@@ -127,8 +127,8 @@ impl ParamSet {
             // (ADR-0123). 4: short-line term on non-final lines (D115).
             // 8: left-aligned lines break ragged, so code wraps (ADR-0144).
             model_version: 8,
-            // 9: quote/bracket pairs keep their inside tight (ADR-0142).
-            rules_version: 9,
+            // 10: narrow straight quotes/brackets get missing outside breath (ADR-0145).
+            rules_version: 10,
             metrics_version: 0,
             break_params: BreakParams {
                 tolerance: Permille(3000),
@@ -481,8 +481,8 @@ mod tests {
         );
         assert_eq!(publish.break_params.fallback, base.break_params.fallback);
         assert_eq!(
-            publish.rules_version, 9,
-            "ADR-0142 tightened the inside of quote pairs"
+            publish.rules_version, 10,
+            "ADR-0145 adds the missing breath around narrow marks"
         );
         publish.validate().expect("publish-v1 must be valid");
         assert_ne!(publish.param_hash(), base.param_hash());

@@ -162,6 +162,7 @@ only).
 | [0142](0142-quote-side-breathing-and-directional-pairs.md) | Quotes breathe 1/3 em outside and hug their sentence inside; a pair with a quote uses tight when an ink side faces the gap and breath when both sides are blank; `rulesVersion` 9 | Accepted |
 | [0143](0143-plex-body-tracking.md) | Plex body gets 0.03 em tracking; table cells override it to zero so the capability table keeps two pages | Accepted |
 | [0144](0144-centred-display-blocks-and-code-wrapping.md) | Block quotes centre their text; code panels are centred by equal insets with left-aligned code that wraps at spaces; left-aligned lines use the ragged line model; `modelVersion` 8 | Accepted |
+| [0145](0145-mixed-width-marks-and-outside-breath.md) | A full-width mark sets the pair budget even next to a narrow ASCII quote/bracket; a blank side below its target gains fixed width, so `。”` hugs and `"那` breathes; `rulesVersion` 10 | Accepted |
 
 ## Rules
 

@@ -42,7 +42,7 @@ use soma_core::{
 use soma_doc::{Block, CellAlign, Document, Inline, NodeId};
 pub use soma_rules::LIST_MARKER_GAP;
 use soma_rules::{
-    blank_side, ink_side, is_full_width_punct, pair_gap, paragraph_from_code_line,
+    blank_side, ink_side, is_cjk, is_full_width_punct, pair_gap, paragraph_from_code_line,
     paragraph_from_spans, paragraph_from_text, punct_shrink_budget, punct_text_gap, BlankSide,
     InlineSpan, RuleError, SpanKind, LIST_MARKER_SEPARATOR,
 };
@@ -5503,12 +5503,17 @@ fn apply_punctuation_spacing(
         // For a pair, half-width on either side uses the half budget. For a
         // punctuation/text boundary, the punctuation mark decides: a full-width
         // comma next to a Han character still has a full-width bearing.
+        // A full-width mark sets the budget even when the other side is a
+        // half-width ASCII mark: `。”` and `："` are Chinese punctuation next
+        // to a narrow glyph, and the gap is still a full-width bearing. The
+        // same holds for a half-width mark pressed against Han text: the text
+        // side decides that the full-width target is the readable one.
         let full_width = if left_punct && right_punct {
-            is_full_width_punct(left_char) && is_full_width_punct(right_char)
+            is_full_width_punct(left_char) || is_full_width_punct(right_char)
         } else if left_punct {
-            is_full_width_punct(left_char)
+            is_full_width_punct(left_char) || is_cjk(right_char)
         } else {
-            is_full_width_punct(right_char)
+            is_full_width_punct(right_char) || is_cjk(left_char)
         };
         let size = size_of(left.style).max(size_of(right.style));
         if size <= 0 {
@@ -5523,6 +5528,7 @@ fn apply_punctuation_spacing(
         };
 
         let mut pair_squeeze = 0;
+        let mut extra_width = 0;
         if left_punct && right_punct {
             // A quote or bracket in the pair decides the side: its ink points
             // at the enclosed phrase, its blank at the outer sentence. Widen
@@ -5537,7 +5543,11 @@ fn apply_punctuation_spacing(
                 let (target, cap) = punct_text_gap(full_width, blank, true);
                 let target = scale_units(target.0, size);
                 let cap = scale_units(cap.0, size).max(0);
-                pair_squeeze = (gap - target).clamp(0, cap);
+                if blank && gap < target {
+                    extra_width = target - gap;
+                } else {
+                    pair_squeeze = (gap - target).clamp(0, cap);
+                }
             } else if let Some((target, cap)) = pair_gap(left.class, right.class, full_width) {
                 let target = scale_units(target.0, size);
                 let cap = scale_units(cap.0, size).max(0);
@@ -5561,7 +5571,15 @@ fn apply_punctuation_spacing(
             let (target, cap) = punct_text_gap(full_width, blank, quote);
             let target = scale_units(target.0, size);
             let cap = scale_units(cap.0, size).max(0);
-            pair_squeeze = (gap - target).clamp(0, cap);
+            if blank && gap < target {
+                // A narrow straight quote or ASCII bracket has less built-in
+                // side bearing than a full-width glyph. Add the missing breath
+                // as fixed width instead of leaving the mark glued to the next
+                // character.
+                extra_width = target - gap;
+            } else {
+                pair_squeeze = (gap - target).clamp(0, cap);
+            }
         }
 
         let (extra_cap, min_gap) = punct_shrink_budget(full_width);
@@ -5572,6 +5590,9 @@ fn apply_punctuation_spacing(
         let boundary = &mut paragraph.boundaries[index];
         boundary.pair_squeeze = Width(pair_squeeze);
         boundary.glue.shrink = boundary.glue.shrink.saturating_add(Width(extra));
+        if extra_width > 0 {
+            boundary.glue.width = boundary.glue.width.saturating_add(Width(extra_width));
+        }
     }
 }
 
@@ -6099,6 +6120,14 @@ mod unit {
         apply_punctuation_spacing(&mut inside, &SyntheticMetrics::default(), |_| 4096);
         // The closing quote hugs the sentence-final period inside the quote.
         assert_eq!(inside.boundaries[1].pair_squeeze, Width(tight));
+
+        let mut straight = paragraph_from_text("字\"字\"字", style, StyleId(0)).expect("paragraph");
+        apply_punctuation_spacing(&mut straight, &SyntheticMetrics::default(), |_| 4096);
+        // A straight ASCII quote has only a narrow blank; the missing breath is
+        // added as fixed width on the outside, so it still reads as a quote.
+        let straight_breath = Width::from_em_frac(1, 3).0 - Width::from_em_frac(1, 8).0;
+        assert_eq!(straight.boundaries[0].glue.width, Width(straight_breath));
+        assert_eq!(straight.boundaries[3].glue.width, Width(straight_breath));
     }
 
     #[test]

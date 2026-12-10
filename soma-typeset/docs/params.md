@@ -332,7 +332,7 @@ pub struct ParamError {
   "modelVersion": 8,
   "preset": "default-v1",
   "metricsVersion": 2,
-  "rulesVersion": 9,
+  "rulesVersion": 10,
   "paramHash": "9f2c..."
 }
 ```
@@ -502,7 +502,8 @@ pub struct EvalParams {
 > 短行阈值都与 `default-v1` 相同，便于对照。`book-v1`（ADR-0106）在
 > `publish-v1` 上只把 `short_last_threshold` 提到 3em，用于中文书籍样张；
 > 自 ADR-0112 起同一个短行项也计非末行的孤字行。
-> `rules_version = 9` 对应 ADR-0142（引号/括号配对标点按内外侧定目标：内侧 1/16em、外侧 1/3em）；
+> `rules_version = 10` 对应 ADR-0145（全角标点与半角直引号/括号混排时按全角预算，空白侧不足目标时补固定宽度）；
+> 9 对应 ADR-0142（引号/括号配对标点按内外侧定目标：内侧 1/16em、外侧 1/3em）；
 > 8 对应 ADR-0140（标点侧空方向）；
 > 7 对应 ADR-0139（标点–文字边界按固定目标墨距全局收紧）；
 > 6 对应 ADR-0138（直引号按邻字与引用串定向，闭引号禁止行首）；
