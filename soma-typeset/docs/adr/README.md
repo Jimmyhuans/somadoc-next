@@ -149,6 +149,7 @@ only).
 | [0128](0128-plex-vertical-rhythm.md) | Plex vertical rhythm in `pt`: H1–H4 step 30/24/20/16pt above and 20/12/8/6pt below; display blocks end 14pt above the next paragraph; `BlockQuote` owns outer margins; template hash moves, no engine version change | Accepted |
 | [0130](0130-marker-gap-across-absorbed-separator.md) | A list marker's content index is its atom count, and the gap is pinned even when a full-width opening mark absorbs the separator; no engine version change | Accepted |
 | [0131](0131-diagram-fallback-subgraphs-state-and-outline.md) | Diagram fallbacks break left so they never abort a document; subgraph ids are edge operands ranked by constraint edges; Mermaid state diagrams and explicit `xmind` outlines compile to the same vector box | Accepted |
+| [0132](0132-bundled-english-hyphenation.md) | Bundle hyph-utf8 en-us patterns and make conservative auto hyphenation the default in CLI and Studio; no core version bump | Accepted |
 
 ## Rules
 

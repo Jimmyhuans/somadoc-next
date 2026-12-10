@@ -43,6 +43,9 @@ masters:
     folio: "{page}"
 
 table:
+  # Keep the content width and the 0.5 em cell gutter (LaTeX's \tabcolsep);
+  # a justified table lets a right-aligned numeric column touch its neighbour.
+  width: natural
   header-rule-width: 0.6pt
   outer-rule-width: 0.8pt
 

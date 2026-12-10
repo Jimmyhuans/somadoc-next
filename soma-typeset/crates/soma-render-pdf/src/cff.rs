@@ -1,15 +1,18 @@
 //! CFF (Type 2 charstring) parsing and subsetting for the PDF backend.
 //!
-//! The TrueType path keeps every glyph id and empties the unused `loca`
-//! ranges. CFF is subset the same way, so the shaper, the text operator, `/W`
-//! and `ToUnicode` keep sharing one id space (ADR-0039):
+//! The CharStrings INDEX is compacted to `.notdef` plus the used glyphs, so
+//! the shaper, the text operator, `/W` and `ToUnicode` keep their original id
+//! space (ADR-0039):
 //!
-//! * the CharStrings INDEX keeps its count, used programs are copied verbatim
-//!   and every other glyph becomes a single `endchar`;
-//! * the charset is rewritten to identity, so the CID a PDF viewer reads out
-//!   of the embedded font is the glyph id this crate already uses;
+//! * used programs are copied in ascending original glyph id order and the
+//!   unused ones are dropped;
+//! * the charset maps each new compact glyph id back to the original CID, so
+//!   the CID a PDF viewer reads out of the embedded font is the id the text
+//!   operator already writes;
 //! * the FDArray, the private dicts and the local subrs move as one blob, so
-//!   only absolute `Private` offsets are re-encoded.
+//!   only absolute `Private` offsets are re-encoded. That blob is the remaining
+//!   CFF size item and the reason a CFF subset is still larger than Weavon's
+//!   compacted subset.
 //!
 //! Only CID-keyed programs are embedded. A name-keyed face would have to be
 //! re-charseted, and that breaks the name lookup `seac` accent composition

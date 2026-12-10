@@ -768,16 +768,21 @@ fn embed_font(
     entries: &[(u16, u32)],
 ) -> EmbeddedFont {
     let descriptor = font.descriptor();
-    let name = match role {
-        Role::Regular => "SomaSerif",
-        Role::Bold => "SomaSerif-Bold",
-        Role::Sans => "SomaSans",
-        Role::SansBold => "SomaSans-Bold",
-        Role::Mono => "SomaMono",
-        Role::MonoBold => "SomaMono-Bold",
-        Role::Math => "SomaMath",
-        Role::Fallback => "SomaSerif-Fallback",
-    };
+    // The six-letter tag is the PDF subset convention. Every face here is a
+    // subset, so `pdffonts`, validators and font caches can see it.
+    let name = format!(
+        "SOMAAB+{}",
+        match role {
+            Role::Regular => "SomaSerif",
+            Role::Bold => "SomaSerif-Bold",
+            Role::Sans => "SomaSans",
+            Role::SansBold => "SomaSans-Bold",
+            Role::Mono => "SomaMono",
+            Role::MonoBold => "SomaMono-Bold",
+            Role::Math => "SomaMath",
+            Role::Fallback => "SomaSerif-Fallback",
+        }
+    );
 
     let file = pdf.reserve();
     let program = &subset.program;
@@ -819,10 +824,24 @@ fn embed_font(
 
     let system = font.cid_system();
     let (subtype, glyph_map) = match subset.kind {
-        ProgramKind::TrueType => ("CIDFontType2", " /CIDToGIDMap /Identity"),
+        ProgramKind::TrueType => {
+            let map = match &subset.cid_to_gid {
+                Some(map) => {
+                    let mut bytes = Vec::with_capacity(map.len() * 2);
+                    for gid in map {
+                        bytes.extend_from_slice(&gid.to_be_bytes());
+                    }
+                    let id = pdf.reserve();
+                    pdf.set(id, stream_flate(b"", &bytes));
+                    format!(" /CIDToGIDMap {id} 0 R")
+                }
+                None => String::from(" /CIDToGIDMap /Identity"),
+            };
+            ("CIDFontType2", map)
+        }
         // A CIDFontType0 reads the CID-to-glyph mapping out of the embedded
         // font's charset, which the subsetter rewrote to identity.
-        ProgramKind::CidCff => ("CIDFontType0", ""),
+        ProgramKind::CidCff => ("CIDFontType0", String::new()),
     };
     let cid = pdf.reserve();
     pdf.set(

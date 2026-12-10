@@ -15,7 +15,7 @@ soma render --input <file|-> [--from md|html|tex|docx] [--template <file>] [--en
             [--font-sans <file[#index]>] [--font-sans-bold <file[#index]>] \
             [--font-mono <file[#index]>] [--font-mono-bold <file[#index]>] \
             [--font-math <file[#index]>] [--font-fallback <file[#index]>] \
-            [--hyphenation <patterns>] [--stats]
+            [--hyphenation <auto|off|en-us|file>] [--stats]
 soma check  --input <file> [--template <file>] [--engine <file>]
 soma diagram --input <file|-> [--from mermaid|dot] [--template <file>] \
             [--metrics <file>] [--out <path>]
@@ -31,7 +31,7 @@ soma --version
 | `--engine` | `soma.engine/1` file. Omitted: `latex-v1` defaults (`tolerance=1260`, ragged last line; ADR-0069). |
 | `--format`, `-f` | `html` (default), `svg`, `json` (canonical page result), or `pdf`. |
 | `--font-fallback` | Optional rescue face for glyphs `--font` lacks. Layout must have measured it: add a `fallback:` face to the metrics table (`tools/metrics-gen --face fallback:normal:<file>`). Without it, missing glyphs render as `.notdef`. |
-| `--hyphenation` | TeX pattern file for Liang hyphenation of Latin words. Omitted: no word is broken. |
+| `--hyphenation` | Liang hyphenation for long lowercase Latin words. Omitted or `auto`: the bundled American English pattern set (`soma-hyphen/data/en-us.pat`, hyph-utf8 licence in its header). `off` disables it. `en-us` names the bundled set, and any other value is a TeX pattern file. URL/path fragments, uppercase acronyms and words shorter than six letters are never broken. |
 | `--metrics` | `soma.metrics/7` table; omitted uses the embedded Noto CJK + New Computer Modern Math table. Older versions still load. A version 3+ table carries per-glyph horizontal ink, so layout can land a line end on the ink instead of a class average; version 5 adds the math face's `MATH` constants and per-glyph vertical ink (ADR-0070); version 6 adds the vertical `MathVariants`, so display operators and radicals use the font's design glyphs (ADR-0075); version 7 adds the radical gaps, display fraction gaps and top accent attachments (ADR-0076). |
 | `--font` | TrueType font for `--format pdf`; `path#index` selects a TTC face. Required for PDF. |
 | `--font-bold`, `--font-math` | Optional bold/math faces. An explicit `--font-math` is trusted as given. Omitted, with a formula in the document, the CLI uses the bundled New Computer Modern Math (the embedded table's face), then probes installed faces; a candidate must match the table's advances (ADR-0077). If none matches, formula symbols use the body face and a warning is printed. |

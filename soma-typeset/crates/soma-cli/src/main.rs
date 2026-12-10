@@ -60,7 +60,8 @@ usage:
               Modern Math the embedded table was measured from, then probes
               installed faces, then falls back to --font with a warning
   --font-fallback optional rescue face for glyphs --font lacks
-  --hyphenation TeX pattern file enabling hyphenation of long Latin words
+  --hyphenation <auto|off|en-us|file>; auto (default) uses bundled en-us
+              patterns for long lowercase Latin words; a path reads a TeX set
   --stats     print pages, blocks, lines, canonical hash (and the chosen
               math face for PDF) to stderr
   --out       output path; '-' or omitted writes to stdout.
@@ -859,6 +860,21 @@ fn load_metrics(options: &Options) -> Result<MetricsTable, String> {
     }
 }
 
+/// Resolve `--hyphenation`. `auto` (and the default) uses the bundled en-us
+/// set for long lowercase Latin words; `off` disables it; a path reads a TeX
+/// pattern set. `en-us` names the bundled set explicitly.
+fn hyphenation_patterns(options: &Options) -> Result<Option<soma_hyphen::Patterns>, String> {
+    match options.hyphenation.as_deref() {
+        Some("off") | Some("none") => Ok(None),
+        Some("en") | Some("en-us") | Some("en_us") | Some("auto") | None => Ok(Some(
+            soma_hyphen::Patterns::parse(soma_hyphen::ENGLISH_PATTERNS),
+        )),
+        Some(path) => Ok(Some(soma_hyphen::Patterns::parse(
+            &std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?,
+        ))),
+    }
+}
+
 fn layout(
     document: &Document,
     styled: &StyledDoc,
@@ -868,12 +884,7 @@ fn layout(
     options: &Options,
 ) -> Result<soma_layout::PagedLayout, String> {
     let metrics = StyledMetrics::new(table, styled);
-    let patterns = match options.hyphenation.as_deref() {
-        Some(path) => Some(soma_hyphen::Patterns::parse(
-            &std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?,
-        )),
-        None => None,
-    };
+    let patterns = hyphenation_patterns(options)?;
     soma_layout::layout_with_hyphenation(
         document,
         styled,

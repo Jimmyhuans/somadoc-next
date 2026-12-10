@@ -74,6 +74,14 @@ The face is used only after its advances agree with the metrics table; a custom
 table measured from another math face makes the CLI probe installed faces
 instead. Apart from this file, the repository does not redistribute font files.
 
+## Hyphenation patterns
+
+`crates/soma-hyphen/data/en-us.pat` is the American English pattern set from
+[hyph-utf8](https://www.hyphenation.org/tex) (Gerard D.C. Kuiken, 1990, 2004,
+2005). The copyright and permission notice is kept verbatim at the top of the
+file; copying and distribution are permitted with that notice. The file is
+compiled into `soma-hyphen` and exposed as `ENGLISH_PATTERNS` (ADR-0132).
+
 ## Browser Studio fonts
 
 The hosted Studio and the browser-local mode do not commit font binaries. They

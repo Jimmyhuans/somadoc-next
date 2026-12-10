@@ -19,6 +19,12 @@ extern crate alloc;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+/// American English patterns from hyph-utf8 (Gerard D.C. Kuiken), bundled so
+/// a language-aware build can hyphenate English documents without a sidecar
+/// file. The licence permits copying and distribution with this notice; see
+/// the header of the data file.
+pub const ENGLISH_PATTERNS: &str = include_str!("../data/en-us.pat");
+
 /// One parsed pattern: its letters and the weights between them.
 ///
 /// `weights.len() == letters.len() + 1`: the first weight precedes the first

@@ -168,6 +168,67 @@ fn hyphenation_patterns_reach_the_shared_build() {
 }
 
 #[test]
+fn auto_hyphenation_uses_the_bundled_set() {
+    let template = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/templates/plex.yaml"
+    ))
+    .expect("plex template");
+    let body = "A line of deliberately long English is placed here to exercise \
+        hyphenationhyphenationhyphenationhyphenationhyphenationhyphenationhyphenationhyphenation, and then it stops.";
+
+    let english = format!("---\nlang: en\n---\n\n{body}");
+    let parsed = parse_document(SourceFormat::Markdown, english.as_bytes()).expect("parse");
+    let english_build = build(
+        parsed,
+        BuildOptions {
+            template: &template,
+            engine: None,
+            metrics: None,
+            hyphenation: None,
+        },
+    )
+    .expect("build");
+    let hyphenated: usize = english_build
+        .pages
+        .pages
+        .iter()
+        .flat_map(|page| &page.blocks)
+        .flat_map(|block| &block.lines)
+        .map(|placed| usize::from(placed.line.hyphenated))
+        .sum();
+    assert!(
+        hyphenated > 0,
+        "an English document uses the bundled en-us set"
+    );
+
+    let chinese = format!("---\nlang: zh-Hans\n---\n\n{body}");
+    let parsed = parse_document(SourceFormat::Markdown, chinese.as_bytes()).expect("parse");
+    let chinese_build = build(
+        parsed,
+        BuildOptions {
+            template: &template,
+            engine: None,
+            metrics: None,
+            hyphenation: None,
+        },
+    )
+    .expect("build");
+    let hyphenated: usize = chinese_build
+        .pages
+        .pages
+        .iter()
+        .flat_map(|page| &page.blocks)
+        .flat_map(|block| &block.lines)
+        .map(|placed| usize::from(placed.line.hyphenated))
+        .sum();
+    assert!(
+        hyphenated > 0,
+        "a Chinese document also gets the conservative Latin fallback"
+    );
+}
+
+#[test]
 fn build_is_deterministic() {
     let first = built();
     let second = built();

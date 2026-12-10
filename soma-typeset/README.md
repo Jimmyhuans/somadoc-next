@@ -173,10 +173,12 @@ font APIs. Clean-room provenance is in [`PROVENANCE.md`](PROVENANCE.md).
 - Ruby (ADR-0060): `\ruby{汉字}{hànzì}` in LaTeX and `[[ruby:汉字|hànzì]]` in
   Markdown. The base stays one atom, the line reserves space above its ascent,
   and the PDF, SVG, and HTML renderers each draw the annotation.
-- Hyphenation (ADR-0059): `soma-hyphen` implements Liang's algorithm over an
-  external TeX pattern file (`soma render --hyphenation en.pat`). A broken line
-  ends in a real hyphen whose width is charged to the line; a document without
-  patterns is byte-identical to before.
+- Hyphenation (ADR-0059, ADR-0132): `soma-hyphen` implements Liang's algorithm
+  and bundles the hyph-utf8 American English patterns, so long lowercase Latin
+  words break by default (`--hyphenation off` disables it, a path still reads a
+  custom TeX set, and `--hyphenation en-us` names the bundled set). URL/path
+  fragments, uppercase acronyms and short words are skipped. A broken line ends
+  in a real hyphen whose width is charged to the line.
 - Diagrams (ADR-0102): Mermaid `flowchart`/`graph` and Graphviz DOT fences
   (or `mermaid`/`dot` environments) become semantic `Block::Diagram` blocks.
   `soma-diagram` lays them out deterministically and emits the same integer

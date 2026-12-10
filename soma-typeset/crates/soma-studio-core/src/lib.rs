@@ -11,6 +11,7 @@
 //! crates stay dependency-free; only this shared layer uses `serde`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -355,6 +356,13 @@ pub fn image_sources(parsed: &ParsedDocument) -> Vec<String> {
 }
 
 /// Run the full pipeline. This is the shared browser/server build.
+/// Parsing 4,938 patterns is cheap but not free; the Studio builds on every
+/// keystroke, so the bundled set is parsed once per process.
+fn english_patterns() -> &'static soma_hyphen::Patterns {
+    static PATTERNS: OnceLock<soma_hyphen::Patterns> = OnceLock::new();
+    PATTERNS.get_or_init(|| soma_hyphen::Patterns::parse(soma_hyphen::ENGLISH_PATTERNS))
+}
+
 pub fn build(parsed: ParsedDocument, options: BuildOptions<'_>) -> Result<Build, String> {
     let template =
         parse_template(options.template).map_err(|error| format!("template: {error}"))?;
@@ -381,7 +389,11 @@ pub fn build(parsed: ParsedDocument, options: BuildOptions<'_>) -> Result<Build,
         None => MetricsTable::embedded(),
     };
     let metrics = StyledMetrics::new(&table, &styled);
-    let patterns = options.hyphenation.map(soma_hyphen::Patterns::parse);
+    // A custom pattern text always wins. Without one, the bundled en-us set
+    // breaks long lowercase Latin words; the existing URL/acronym guards in
+    // `soma-layout` keep identifiers intact (ADR-0132).
+    let custom = options.hyphenation.map(soma_hyphen::Patterns::parse);
+    let patterns = custom.as_ref().unwrap_or_else(|| english_patterns());
 
     let pages = soma_layout::layout_with_hyphenation(
         &parsed.document,
@@ -390,7 +402,7 @@ pub fn build(parsed: ParsedDocument, options: BuildOptions<'_>) -> Result<Build,
         &engine,
         PaginationStrategy::VerticalKp,
         vertical,
-        patterns.as_ref(),
+        Some(patterns),
     )
     .map_err(|error| error.to_string())?;
 

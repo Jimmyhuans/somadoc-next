@@ -1,9 +1,11 @@
 //! TrueType and CFF parsing and subsetting for the PDF backend.
 //!
-//! A TrueType program is built by copying the used glyphs, rebuilding
-//! `loca`/`glyf`, and embedding the result as `FontFile2`. A CFF program is
-//! rebuilt as CID-keyed Type 2 charstrings and embedded as `FontFile3`
-//! (ADR-0039). Both keep glyph ids, so one id space reaches the text operator.
+//! A TrueType program keeps `.notdef` and the used glyphs in a compact id
+//! space, rebuilds `loca`/`glyf`/`hmtx`, remaps composite components, and
+//! embeds the result as `FontFile2` with a `CIDToGIDMap` so the text operator's
+//! original CIDs stay stable. A CFF program is rebuilt as CID-keyed Type 2
+//! charstrings and embedded as `FontFile3` (ADR-0039); its charset maps the
+//! compact glyphs back to the original CIDs.
 
 use alloc::format;
 use alloc::string::String;
@@ -245,18 +247,24 @@ impl PdfFont {
 
     /// Build a font program containing only `used` glyphs.
     ///
-    /// Glyph ids are preserved (unused glyphs become empty), so `Identity-H`
-    /// CIDs stay equal to the ids the shaper and this renderer already use.
+    /// CFF keeps its CIDs in the rewritten charset; TrueType compacts its glyph
+    /// ids and returns a `CIDToGIDMap` so the text CIDs stay stable. Both keep
+    /// the font small without changing a single text operator.
     pub fn subset(&self, used: &[u16]) -> Result<Subset, PdfError> {
         match self.face.outlines {
             Outlines::Cff { offset, length } => Ok(Subset {
                 program: cff::subset(&self.data[offset..offset + length], used, self.num_glyphs())?,
                 kind: ProgramKind::CidCff,
+                cid_to_gid: None,
             }),
-            Outlines::TrueType { .. } => Ok(Subset {
-                program: self.subset_true_type(used),
-                kind: ProgramKind::TrueType,
-            }),
+            Outlines::TrueType { .. } => {
+                let (program, cid_to_gid) = self.subset_true_type(used);
+                Ok(Subset {
+                    program,
+                    kind: ProgramKind::TrueType,
+                    cid_to_gid: Some(cid_to_gid),
+                })
+            }
         }
     }
 
@@ -277,7 +285,7 @@ impl PdfFont {
         self.face.num_glyphs
     }
 
-    fn subset_true_type(&self, used: &[u16]) -> Vec<u8> {
+    fn subset_true_type(&self, used: &[u16]) -> (Vec<u8>, Vec<u16>) {
         let (loca_table, glyf_offset, glyf_length) = match self.face.outlines {
             Outlines::TrueType {
                 ref loca,
@@ -305,23 +313,39 @@ impl PdfFont {
             }
         }
 
+        // Compact order: `.notdef` first, then every kept glyph in ascending
+        // original id. `cid_to_gid` maps the text operator's original CID to
+        // the embedded program's compact glyph id.
+        let order: Vec<u16> = (0..include.len())
+            .filter(|gid| include[*gid])
+            .map(|gid| gid as u16)
+            .collect();
+        let mut cid_to_gid = vec![0u16; order.last().map_or(1, |gid| *gid as usize + 1)];
+        for (compact, original) in order.iter().enumerate() {
+            cid_to_gid[*original as usize] = compact as u16;
+        }
+
         let mut glyf = Vec::new();
-        let mut offsets = Vec::with_capacity(include.len() + 1);
+        let mut offsets = Vec::with_capacity(order.len() + 1);
         offsets.push(0u32);
-        for (gid, &used) in include.iter().enumerate() {
-            if used {
-                let start = loca_table[gid] as usize;
-                let end = loca_table[gid + 1] as usize;
-                if end > start && end <= glyf_length {
-                    glyf.extend_from_slice(&self.data[glyf_offset + start..glyf_offset + end]);
-                    while glyf.len() % 4 != 0 {
-                        glyf.push(0);
-                    }
+        for gid in &order {
+            let gid = *gid as usize;
+            let start = loca_table[gid] as usize;
+            let end = loca_table[gid + 1] as usize;
+            if end > start && end <= glyf_length {
+                let data = &self.data[glyf_offset + start..glyf_offset + end];
+                if data.len() >= 10 && i16::from_be_bytes([data[0], data[1]]) < 0 {
+                    glyf.extend(rewrite_composite(data, &cid_to_gid));
+                } else {
+                    glyf.extend_from_slice(data);
+                }
+                while glyf.len() % 4 != 0 {
+                    glyf.push(0);
                 }
             }
             offsets.push(glyf.len() as u32);
         }
-        let mut loca = Vec::with_capacity((include.len() + 1) * 4);
+        let mut loca = Vec::with_capacity((order.len() + 1) * 4);
         for offset in &offsets {
             loca.extend_from_slice(&offset.to_be_bytes());
         }
@@ -334,14 +358,24 @@ impl PdfFont {
             head[8..12].copy_from_slice(&[0, 0, 0, 0]);
         }
         tables.push((*b"head", head));
-        if let Some(table) = self.table_copy(b"hhea") {
-            tables.push((*b"hhea", table));
+        if let Some(mut hhea) = self.table_copy(b"hhea") {
+            if hhea.len() >= 36 {
+                hhea[34..36].copy_from_slice(&(order.len() as u16).to_be_bytes());
+            }
+            tables.push((*b"hhea", hhea));
         }
-        if let Some(table) = self.table_copy(b"hmtx") {
-            tables.push((*b"hmtx", table));
+        let mut hmtx = Vec::with_capacity(order.len() * 4);
+        for gid in &order {
+            let (advance, lsb) = self.metric(*gid);
+            hmtx.extend_from_slice(&advance.to_be_bytes());
+            hmtx.extend_from_slice(&lsb.to_be_bytes());
         }
-        if let Some(table) = self.table_copy(b"maxp") {
-            tables.push((*b"maxp", table));
+        tables.push((*b"hmtx", hmtx));
+        if let Some(mut maxp) = self.table_copy(b"maxp") {
+            if maxp.len() >= 6 {
+                maxp[4..6].copy_from_slice(&(order.len() as u16).to_be_bytes());
+            }
+            tables.push((*b"maxp", maxp));
         }
         tables.push((*b"loca", loca));
         tables.push((*b"glyf", glyf));
@@ -353,7 +387,35 @@ impl PdfFont {
             }
         }
         tables.sort_by_key(|table| table.0);
-        assemble(&tables)
+        (assemble(&tables), cid_to_gid)
+    }
+
+    /// Horizontal advance and left side bearing in font units.
+    fn metric(&self, gid: u16) -> (u16, i16) {
+        let hhea = match self.face.find(b"hhea") {
+            Some(table) => table.offset,
+            None => return (0, 0),
+        };
+        let hmtx = match self.face.find(b"hmtx") {
+            Some(table) => table.offset,
+            None => return (0, 0),
+        };
+        let metrics = read_u16(&self.data, hhea + 34).unwrap_or(0) as usize;
+        if metrics == 0 {
+            return (0, 0);
+        }
+        let gid = gid as usize;
+        if gid < metrics {
+            let offset = hmtx + gid * 4;
+            let advance = read_u16(&self.data, offset).unwrap_or(0);
+            let lsb = read_i16(&self.data, offset + 2).unwrap_or(0);
+            (advance, lsb)
+        } else {
+            let advance = read_u16(&self.data, hmtx + (metrics - 1) * 4).unwrap_or(0);
+            let offset = hmtx + metrics * 4 + (gid - metrics) * 2;
+            let lsb = read_i16(&self.data, offset).unwrap_or(0);
+            (advance, lsb)
+        }
     }
 
     /// PDF font descriptor values in 1000-unit space.
@@ -451,6 +513,9 @@ pub enum ProgramKind {
 pub struct Subset {
     pub program: Vec<u8>,
     pub kind: ProgramKind,
+    /// TrueType only: original CID (the text operator's glyph id) to compact
+    /// glyph id in `program`. CFF carries the same relation in its charset.
+    pub cid_to_gid: Option<Vec<u16>>,
 }
 
 /// Descriptor values already scaled to 1000 units per em.
@@ -761,6 +826,38 @@ fn cmap_format12(data: &[u8], offset: usize) -> Result<Vec<(u32, u16)>, PdfError
         }
     }
     Ok(map)
+}
+
+/// Rewrite a composite glyph's component ids from the original font's id
+/// space to the compact subset's id space.
+fn rewrite_composite(data: &[u8], cid_to_gid: &[u16]) -> Vec<u8> {
+    let mut out = data.to_vec();
+    let mut pos = 10usize;
+    loop {
+        if pos + 4 > out.len() {
+            break;
+        }
+        let flags = u16::from_be_bytes([out[pos], out[pos + 1]]);
+        let gid = u16::from_be_bytes([out[pos + 2], out[pos + 3]]);
+        let mapped = cid_to_gid.get(gid as usize).copied().unwrap_or(0);
+        out[pos + 2..pos + 4].copy_from_slice(&mapped.to_be_bytes());
+        pos += 4;
+        let args = if flags & 0x0001 != 0 { 4 } else { 2 };
+        let scale = if flags & 0x0008 != 0 {
+            2
+        } else if flags & 0x0040 != 0 {
+            4
+        } else if flags & 0x0080 != 0 {
+            8
+        } else {
+            0
+        };
+        pos += args + scale;
+        if flags & 0x0020 == 0 {
+            break;
+        }
+    }
+    out
 }
 
 fn assemble(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {

@@ -303,6 +303,50 @@ fn a_subset_is_a_standalone_sfnt() {
 }
 
 #[test]
+fn a_true_type_subset_compacts_glyph_ids_and_keeps_a_cid_map() {
+    let font = PdfFont::from_bytes(FONT.to_vec(), 0).expect("tiny font");
+    let subset = font.subset(&[1, 3]).expect("subset");
+    let map = subset
+        .cid_to_gid
+        .as_ref()
+        .expect("TrueType carries a CID map");
+    assert_eq!(map[0], 0, ".notdef stays at zero");
+    assert_eq!(map[1], 1, "A becomes the first kept glyph");
+    assert_eq!(map[3], 2, "中 becomes the second kept glyph");
+    assert_eq!(map[2], 0, "an unused glyph maps to .notdef");
+    assert_eq!(subset_maxp_glyphs(&subset.program), 3, "compact maxp");
+
+    let blocks = vec![Block::Paragraph(soma_doc::block::Paragraph::new(
+        NodeMeta::synthesized(),
+        vec![text("A中")],
+    ))];
+    let (layout, styled) = build(blocks);
+    let pdf = render_pdf_with(&layout, &styled, &font, &soma_render_pdf::NoImages);
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(
+        text.contains("/CIDToGIDMap ") && !text.contains("/CIDToGIDMap /Identity"),
+        "a compacted TrueType subset uses a CIDToGIDMap stream"
+    );
+}
+
+fn subset_maxp_glyphs(program: &[u8]) -> u16 {
+    let tables = u16::from_be_bytes([program[4], program[5]]) as usize;
+    for index in 0..tables {
+        let record = 12 + index * 16;
+        if &program[record..record + 4] == b"maxp" {
+            let offset = u32::from_be_bytes([
+                program[record + 8],
+                program[record + 9],
+                program[record + 10],
+                program[record + 11],
+            ]) as usize;
+            return u16::from_be_bytes([program[offset + 4], program[offset + 5]]);
+        }
+    }
+    panic!("subset has no maxp");
+}
+
+#[test]
 fn a_cid_keyed_cff_is_read_like_any_other_face() {
     let font = PdfFont::from_bytes(CFF.to_vec(), 0).expect("cff font");
     assert_eq!(font.program_kind(), ProgramKind::CidCff);

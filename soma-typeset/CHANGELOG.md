@@ -2,6 +2,19 @@
 
 ## Unreleased — 2026-12-10
 
+- PDF TrueType subsets now compact glyph ids and carry a `CIDToGIDMap` stream
+  (ADR-0132 follow-up). The Plex comparison sample drops from 276 KB to
+  184 KB and `pdffonts` marks every face as `sub=yes`; CFF private/subr data is
+  the remaining size item.
+- Hyphenation is on by default: the hyph-utf8 American English pattern set is
+  bundled in `soma-hyphen`, `--hyphenation off` disables it, and URLs, paths,
+  uppercase acronyms and short words are skipped. CLI and Studio share the
+  same set, so `wasm = native` still holds (ADR-0132).
+- The book template keeps natural table width, so a right-aligned numeric
+  column no longer touches the previous column at A5.
+- `docs/competitive/` now includes a reproducible Chinese publishing benchmark
+  (`book.md`, `weavon.css`, `scripts/compare-weavon.py`) covering footnotes,
+  index, tables, hyphenation, math, fonts and same-machine determinism.
 - A diagram that falls back to its source no longer aborts the document when
   the diagram style is centred: `code_item` breaks the fallback left-aligned
   while the panel keeps the style (ADR-0131).
