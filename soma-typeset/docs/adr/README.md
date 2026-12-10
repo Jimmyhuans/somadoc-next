@@ -159,6 +159,8 @@ only).
 | [0139](0139-line-wide-punctuation-text-squeeze.md) | Punctuation–text boundaries target a quarter-em ink gap and join the line's natural width before breaking, so every mark is squeezed instead of only the edge trim; `rulesVersion` 7 | Accepted |
 | [0140](0140-directional-punctuation-side-bearings.md) | The squeeze is directional: the mark's blank side keeps a quarter-em breath and its ink side hugs the text; quotes group their content and middle marks attach to the clause before them; `rulesVersion` 8 | Accepted |
 | [0141](0141-blank-quote-lines-start-paragraphs.md) | A blank `>` line ends a paragraph inside a block quote; consecutive lines stay one paragraph and hard breaks are preserved | Accepted |
+| [0142](0142-quote-side-breathing-and-directional-pairs.md) | Quotes breathe 1/3 em outside and hug their sentence inside; a pair with a quote uses tight when an ink side faces the gap and breath when both sides are blank; `rulesVersion` 9 | Accepted |
+| [0143](0143-plex-body-tracking.md) | Plex body gets 0.03 em tracking; table cells override it to zero so the capability table keeps two pages | Accepted |
 
 ## Rules
 

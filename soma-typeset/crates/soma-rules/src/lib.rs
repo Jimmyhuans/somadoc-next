@@ -224,7 +224,11 @@ pub const PAIR_CAP_TIGHT_HALF: Width = Width::from_em_frac(1, 8);
 /// one group and a comma visibly belongs to the clause before it. A mark set
 /// against another mark keeps the pair target instead (ADR-0124).
 pub const PUNCT_TEXT_BREATHE_FULL: Width = Width::from_em_frac(1, 4);
-pub const PUNCT_TEXT_BREATHE_HALF: Width = Width::from_em_frac(1, 6);
+pub const PUNCT_TEXT_BREATHE_HALF: Width = Width::from_em_frac(1, 8);
+/// Quotes and brackets get a wider outside breath than a middle mark: they
+/// enclose a phrase, and the extra air is what makes the pair read as a unit.
+pub const PUNCT_TEXT_QUOTE_BREATHE_FULL: Width = Width::from_em_frac(1, 3);
+pub const PUNCT_TEXT_QUOTE_BREATHE_HALF: Width = Width::from_em_frac(1, 6);
 pub const PUNCT_TEXT_TIGHT_FULL: Width = Width::from_em_frac(1, 16);
 pub const PUNCT_TEXT_TIGHT_HALF: Width = Width::from_em_frac(1, 32);
 
@@ -244,15 +248,21 @@ pub fn blank_side(class: PunctClass) -> BlankSide {
     }
 }
 
-pub fn punct_text_gap(full_width: bool, blank: bool) -> (Width, Width) {
-    let target = if full_width {
-        if blank {
-            PUNCT_TEXT_BREATHE_FULL
+pub fn punct_text_gap(full_width: bool, blank: bool, quote: bool) -> (Width, Width) {
+    let target = if blank {
+        if full_width {
+            if quote {
+                PUNCT_TEXT_QUOTE_BREATHE_FULL
+            } else {
+                PUNCT_TEXT_BREATHE_FULL
+            }
+        } else if quote {
+            PUNCT_TEXT_QUOTE_BREATHE_HALF
         } else {
-            PUNCT_TEXT_TIGHT_FULL
+            PUNCT_TEXT_BREATHE_HALF
         }
-    } else if blank {
-        PUNCT_TEXT_BREATHE_HALF
+    } else if full_width {
+        PUNCT_TEXT_TIGHT_FULL
     } else {
         PUNCT_TEXT_TIGHT_HALF
     };
@@ -262,6 +272,15 @@ pub fn punct_text_gap(full_width: bool, blank: bool) -> (Width, Width) {
         PAIR_CAP_HALF
     };
     (target, cap)
+}
+
+/// Whether a boundary on one side of a mark touches its ink rather than its
+/// blank. `boundary_on_right` is true for the right side of `class`.
+pub fn ink_side(class: PunctClass, boundary_on_right: bool) -> bool {
+    matches!(
+        (class, boundary_on_right),
+        (PunctClass::Open, true) | (PunctClass::Close, false) | (PunctClass::Middle, false)
+    )
 }
 
 /// Extra shrink a punctuation-adjacent boundary may take when a line is

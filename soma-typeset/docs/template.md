@@ -383,12 +383,13 @@ pub struct StyledDoc {
 ## 11. 参考设计：`examples/templates/plex.yaml`
 
 这份模板把 pandoc 的 `soma.latex` 页面设计搬成纯 YAML：A4、1in 页边距、
-IBM Plex Sans SC 正文 10pt / 1.5 行高、零首行缩进 + 14pt 段距、H1 居中、
+IBM Plex Sans SC 正文 10pt / 1.5 行高 / 0.03em 字距、零首行缩进 + 14pt 段距、H1 居中、
 默认不带目录、LaTeX article 的标题尺寸、斜体引文、booktabs 三线表、拼音
 索引，以及 Rust book 的代码块面板与 mdBook Rust 语法配色。它也是 CLI 的
 **内置默认模板**（ADR-0088）；旧默认已归档为 `examples/templates/latex-article.yaml`。
 
-模板版本 3 面向提案文档做了一轮整体收尾：单元格 1.45 行高 + 0.15em 上下留白；
+模板版本 3 面向提案文档做了一轮整体收尾：单元格 1.45 行高 + 0.15em 上下留白，
+并把 `letter-spacing` 归零（正文的 0.03em 不进入表格，否则能力表会涨到三页）；
 表头行由 `Row::new` 写入 `role: header`，模板用 `row` selector 加粗；GFM 的
 `:---` / `:---:` / `---:` 列对齐由布局消费。封面标题 26pt、副标题与日期用静音色，
 colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发丝线 +

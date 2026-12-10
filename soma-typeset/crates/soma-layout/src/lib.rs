@@ -42,9 +42,9 @@ use soma_core::{
 use soma_doc::{Block, CellAlign, Document, Inline, NodeId};
 pub use soma_rules::LIST_MARKER_GAP;
 use soma_rules::{
-    blank_side, is_full_width_punct, pair_gap, paragraph_from_code_line, paragraph_from_spans,
-    paragraph_from_text, punct_shrink_budget, punct_text_gap, BlankSide, InlineSpan, RuleError,
-    SpanKind, LIST_MARKER_SEPARATOR,
+    blank_side, ink_side, is_full_width_punct, pair_gap, paragraph_from_code_line,
+    paragraph_from_spans, paragraph_from_text, punct_shrink_budget, punct_text_gap, BlankSide,
+    InlineSpan, RuleError, SpanKind, LIST_MARKER_SEPARATOR,
 };
 use soma_template::{ComputedStyle, ResolvedPage, StyledDoc};
 
@@ -5509,7 +5509,21 @@ fn apply_punctuation_spacing(
 
         let mut pair_squeeze = 0;
         if left_punct && right_punct {
-            if let Some((target, cap)) = pair_gap(left.class, right.class, full_width) {
+            // A quote or bracket in the pair decides the side: its ink points
+            // at the enclosed phrase, its blank at the outer sentence. Widen
+            // the outside, tighten the inside, and keep the pair table for
+            // two marks that are both middle/close.
+            let grouped = matches!(left.class, PunctClass::Open | PunctClass::Close)
+                || matches!(right.class, PunctClass::Open | PunctClass::Close);
+            if grouped {
+                let left_ink = ink_side(left.class, true);
+                let right_ink = ink_side(right.class, false);
+                let blank = !(left_ink || right_ink);
+                let (target, cap) = punct_text_gap(full_width, blank, true);
+                let target = scale_units(target.0, size);
+                let cap = scale_units(cap.0, size).max(0);
+                pair_squeeze = (gap - target).clamp(0, cap);
+            } else if let Some((target, cap)) = pair_gap(left.class, right.class, full_width) {
                 let target = scale_units(target.0, size);
                 let cap = scale_units(cap.0, size).max(0);
                 pair_squeeze = (gap - target).clamp(0, cap);
@@ -5519,12 +5533,17 @@ fn apply_punctuation_spacing(
             // This is the line-wide squeeze: every mark contributes its
             // bearing to the paragraph's natural width before the breaker
             // sees it, not only the one that lands on the line edge.
+            let quote = if left_punct {
+                matches!(left.class, PunctClass::Open | PunctClass::Close)
+            } else {
+                matches!(right.class, PunctClass::Open | PunctClass::Close)
+            };
             let blank = if left_punct {
                 blank_side(left.class) == BlankSide::Right
             } else {
                 blank_side(right.class) == BlankSide::Left
             };
-            let (target, cap) = punct_text_gap(full_width, blank);
+            let (target, cap) = punct_text_gap(full_width, blank, quote);
             let target = scale_units(target.0, size);
             let cap = scale_units(cap.0, size).max(0);
             pair_squeeze = (gap - target).clamp(0, cap);
@@ -6042,23 +6061,29 @@ mod unit {
     #[test]
     fn punctuation_text_boundaries_keep_the_blank_on_one_side() {
         let style = justified_style(Width::from_em(20));
-        let breathe = 2048 - Width::from_em_frac(1, 4).0;
+        let quote_breathe = 2048 - Width::from_em_frac(1, 3).0;
+        let middle_breathe = 2048 - Width::from_em_frac(1, 4).0;
         let tight = 2048 - Width::from_em_frac(1, 16).0;
 
         let mut quote = paragraph_from_text("字“字”字", style, StyleId(0)).expect("paragraph");
         apply_punctuation_spacing(&mut quote, &SyntheticMetrics::default(), |_| 4096);
         // Outside the quotation: a third of an em of air. Inside: the ink
         // already meets the enclosed text, so the tight side needs no squeeze.
-        assert_eq!(quote.boundaries[0].pair_squeeze, Width(breathe));
+        assert_eq!(quote.boundaries[0].pair_squeeze, Width(quote_breathe));
         assert_eq!(quote.boundaries[1].pair_squeeze, Width::ZERO);
         assert_eq!(quote.boundaries[2].pair_squeeze, Width::ZERO);
-        assert_eq!(quote.boundaries[3].pair_squeeze, Width(breathe));
+        assert_eq!(quote.boundaries[3].pair_squeeze, Width(quote_breathe));
 
         let mut comma = paragraph_from_text("字，字", style, StyleId(0)).expect("paragraph");
         apply_punctuation_spacing(&mut comma, &SyntheticMetrics::default(), |_| 4096);
         // The comma hugs the clause before it and leaves the blank after.
         assert_eq!(comma.boundaries[0].pair_squeeze, Width(tight));
-        assert_eq!(comma.boundaries[1].pair_squeeze, Width(breathe));
+        assert_eq!(comma.boundaries[1].pair_squeeze, Width(middle_breathe));
+
+        let mut inside = paragraph_from_text("字。”字", style, StyleId(0)).expect("paragraph");
+        apply_punctuation_spacing(&mut inside, &SyntheticMetrics::default(), |_| 4096);
+        // The closing quote hugs the sentence-final period inside the quote.
+        assert_eq!(inside.boundaries[1].pair_squeeze, Width(tight));
     }
 
     #[test]

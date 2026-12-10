@@ -84,6 +84,7 @@ styles:
     declarations:
       font-size: 10pt
       line-height: 1.5
+      letter-spacing: 0.03em
       align: justify
       family: sans
 
@@ -350,6 +351,7 @@ styles:
       first-indent: 0
       align: left
       line-height: 1.45
+      letter-spacing: 0
       space-before: 0.15em
       space-after: 0.15em
 

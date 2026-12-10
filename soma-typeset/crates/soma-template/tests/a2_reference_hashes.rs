@@ -9,7 +9,8 @@
 //! the cell gutter at A5; the book list styles add the outer/item/nested steps;
 //! ADR-0135 added the Plex cell padding and moved the table allocation;
 //! the Plex H1 and list-item rhythm moved with the title/item spacing;
-//! ADR-0138 moved body leading to 1.5 and table cells to 1.45.
+//! ADR-0138 moved body leading to 1.5 and table cells to 1.45;
+//! ADR-0143 added 0.03 em body tracking and zeroed it in table cells.
 
 use soma_template::parse_template;
 
@@ -25,8 +26,8 @@ const BOOK: &str = include_str!(concat!(
 #[test]
 fn reference_templates_keep_their_canonical_hashes() {
     let plex = parse_template(PLEX).expect("plex reference template");
-    assert_eq!(plex.template_hash().0, 8_736_570_138_570_928_888);
-    assert_eq!(plex.canonical_json().len(), 17_647);
+    assert_eq!(plex.template_hash().0, 2_536_285_098_512_822_685);
+    assert_eq!(plex.canonical_json().len(), 17_817);
 
     let book = parse_template(BOOK).expect("book reference template");
     assert_eq!(book.template_hash().0, 9_056_451_775_663_513_041);

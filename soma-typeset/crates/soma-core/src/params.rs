@@ -126,8 +126,8 @@ impl ParamSet {
             // 6: measured pair gap (ADR-0124). 5: measured list marker hang
             // (ADR-0123). 4: short-line term on non-final lines (D115).
             model_version: 7,
-            // 8: punctuation side bearings are directional (ADR-0140).
-            rules_version: 8,
+            // 9: quote/bracket pairs keep their inside tight (ADR-0142).
+            rules_version: 9,
             metrics_version: 0,
             break_params: BreakParams {
                 tolerance: Permille(3000),
@@ -480,8 +480,8 @@ mod tests {
         );
         assert_eq!(publish.break_params.fallback, base.break_params.fallback);
         assert_eq!(
-            publish.rules_version, 8,
-            "ADR-0140 made the punctuation side bearing directional"
+            publish.rules_version, 9,
+            "ADR-0142 tightened the inside of quote pairs"
         );
         publish.validate().expect("publish-v1 must be valid");
         assert_ne!(publish.param_hash(), base.param_hash());

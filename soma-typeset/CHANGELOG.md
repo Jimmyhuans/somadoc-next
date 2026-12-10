@@ -2,6 +2,16 @@
 
 ## Unreleased — 2026-12-10
 
+- Quotes now breathe a third of an em on the outside and hug the sentence
+  inside: `：“` opens up, `“这` stays tight, `。”` keeps the closing quote on
+  the period, and `” 然` breathes again. A pair with a quote uses the tight
+  target when an ink side faces the gap and the third-em breath when both
+  sides are blank. `rulesVersion` 9 (ADR-0142).
+- The Plex body gains 0.03 em tracking so the justified Chinese text no longer
+  sets as one solid block; table cells override it to zero and the capability
+  table keeps its two pages. The template hash moves to
+  `2_536_285_098_512_822_685` / 17,817 bytes (ADR-0143).
+
 - Punctuation squeeze is directional now: an opening quote or bracket keeps
   its blank outside and hugs the enclosed text, a closing quote does the
   reverse, and `，。？！：；、` attach to the clause before them with the
