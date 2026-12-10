@@ -205,7 +205,13 @@ pub fn Sidebar() -> impl IntoView {
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::Template) }
                         on:click=move |_| studio.aux.set(Some(Aux::Template))>
                         <span class="nav-label">"模板 YAML"</span>
-                        <span class="nav-meta">{move || studio.project.with(|project| project.as_ref().and_then(|project| project.template_path.as_ref().map(|path| state::file_name(path))).unwrap_or_else(|| String::from("built-in")))}</span>
+                        <span class="nav-meta">{move || {
+                            let preset = studio.template_preset.get();
+                            crate::local::preset(&preset)
+                                .map(|preset| preset.label.to_string())
+                                .or_else(|| preset.strip_prefix("custom:").map(|name| format!("自定义·{name}")))
+                                .unwrap_or_else(|| studio.project.with(|project| project.as_ref().and_then(|project| project.template_path.as_ref().map(|path| state::file_name(path))).unwrap_or_else(|| String::from("built-in"))))
+                        }}</span>
                     </button>
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::Engine) }
                         on:click=move |_| studio.aux.set(Some(Aux::Engine))>
@@ -304,6 +310,20 @@ pub fn Tabs() -> impl IntoView {
                     }>"+"</button>
             </div>
             <div class="tabs-fill"></div>
+            <select class="zoom-select template-select" aria-label="模板" title="选择页面模板"
+                prop:value=move || studio.template_preset.get()
+                on:change=move |event| {
+                    let value = event_target_value(&event);
+                    state::select_template(studio, &value);
+                }>
+                {if studio.local { None } else { Some(view! { <option value="file">"当前项目"</option> }) }}
+                <option value="plex">"Plex（默认）"</option>
+                <option value="novel">"长文 / 小说（宋体）"</option>
+                {move || studio.custom_templates.get().into_iter().map(|name| {
+                    let value = format!("custom:{name}");
+                    view! { <option value=value>{name}</option> }
+                }).collect_view()}
+            </select>
             <button class="icon-btn" title="重新排版（⌘↵）" aria-label="重新排版"
                 on:click=move |_| rebuild_now(studio)>"↻"</button>
         </div>

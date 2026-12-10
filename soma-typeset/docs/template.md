@@ -432,3 +432,17 @@ colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发
 （ADR-0092，子集见 `docs/tikz.md`），其余 TikZ 库语法走可见的源码回退。
 代码块背景与内边距已由 ADR-0090 补齐，三线表列宽
 由 ADR-0087 按内容/破折号分配。详见 ADR-0081/0087/0088/0090/0091/0092。
+
+## 12. 长文预设：`examples/templates/novel.yaml`
+
+`novel.yaml` 是给整本书、长报告和散文准备的另一套页面：A4、26mm 左右边距、
+上下 28/30mm、正文思源宋体 10.5pt / 1.8 行高、首行缩进 2em、段间距为 0。
+章节标题居中，二级标题左对齐；引文左右各缩进 2em 并居中；代码块、三线表、
+脚注和索引沿用同一套元素样式。它和 `novel.smt` 一起分发：度量表用同一组
+思源宋体与 Noto Sans Mono 面生成，`family: serif` 不会拿 Plex 的 advances
+去断行。
+
+Studio 的下拉菜单把 `(novel.yaml, novel.smt, 思源宋体子集)` 当作一个预设整体
+切换；浏览器只在模板声明 `family: serif` 时下载 4 MB 的宋体对。CLI 用
+`scripts/novel.sh` 排出同样的页面，字体可指向系统安装的完整思源宋体。
+Plex 仍是默认预设，页面计数与模板哈希测试不受影响（ADR-0146）。

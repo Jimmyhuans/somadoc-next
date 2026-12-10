@@ -40,6 +40,7 @@ pub mod ids;
 pub mod inline;
 pub mod meta;
 pub mod node;
+pub mod normalize;
 pub mod raw;
 pub mod reader;
 pub mod text;

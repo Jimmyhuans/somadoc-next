@@ -136,6 +136,11 @@ pub struct Studio {
     pub active: RwSignal<usize>,
     pub source: RwSignal<String>,
     pub template: RwSignal<String>,
+    /// The selected page design: a built-in preset id, `custom:<name>`, or
+    /// `file` for the template that came with the project.
+    pub template_preset: RwSignal<String>,
+    /// Names of user templates stored in localStorage (`soma.templates`).
+    pub custom_templates: RwSignal<Vec<String>>,
     pub engine_text: RwSignal<Option<String>>,
     pub docx_bytes: RwSignal<Option<Vec<u8>>>,
     pub metrics_bytes: RwSignal<Option<Vec<u8>>>,
@@ -185,6 +190,7 @@ impl Default for Studio {
 
 impl Studio {
     pub fn new() -> Self {
+        let local = crate::local::is_local();
         Self {
             project: RwSignal::new(None),
             tree: RwSignal::new(Vec::new()),
@@ -192,6 +198,12 @@ impl Studio {
             active: RwSignal::new(0),
             source: RwSignal::new(String::new()),
             template: RwSignal::new(String::new()),
+            template_preset: RwSignal::new(if local {
+                String::from("plex")
+            } else {
+                String::from("file")
+            }),
+            custom_templates: RwSignal::new(Vec::new()),
             engine_text: RwSignal::new(None),
             docx_bytes: RwSignal::new(None),
             metrics_bytes: RwSignal::new(None),
@@ -226,7 +238,7 @@ impl Studio {
             split: RwSignal::new(0.46),
             font_probe: RwSignal::new(None),
             probe_seq: RwSignal::new(0),
-            local: crate::local::is_local(),
+            local,
             pdf_fonts: RwSignal::new(None),
         }
     }
@@ -280,6 +292,9 @@ pub fn apply_project(studio: Studio, project: ProjectPayload) {
                 Err(error) => studio.build_error.set(Some(error)),
             }
         }
+        // A preset chosen in a previous session wins over the project default.
+        let preset = studio.template_preset.get_untracked();
+        apply_choice(studio, &preset);
         if project.format == SourceFormat::Docx {
             if let Ok(bytes) = api::source_bytes().await {
                 let bytes = Arc::new(bytes);
@@ -303,6 +318,98 @@ pub fn apply_project(studio: Studio, project: ProjectPayload) {
 
 pub fn file_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_string()
+}
+
+/* ----------------------------------------------------------------- templates */
+
+/// Built-in id, `custom:<name>`, or `file`.
+///
+/// Applying a choice also swaps the metrics table when the body family changes:
+/// a serif template must be measured with the serif advances, not Plex's.
+fn apply_choice(studio: Studio, id: &str) -> bool {
+    if id == "file" {
+        return false;
+    }
+    if let Some(preset) = crate::local::preset(id) {
+        studio.template.set(preset.template.to_string());
+        studio.metrics_bytes.set(Some(preset.metrics.to_vec()));
+        return true;
+    }
+    if let Some(name) = id.strip_prefix("custom:") {
+        if let Some(yaml) = custom_template(name) {
+            studio
+                .metrics_bytes
+                .set(Some(crate::local::metrics_for_template(&yaml).to_vec()));
+            studio.template.set(yaml);
+            return true;
+        }
+    }
+    false
+}
+
+/// Switch the page design from the tab-bar picker and rebuild immediately.
+pub fn select_template(studio: Studio, id: &str) {
+    if id == "file" {
+        if let Some(project) = studio.project.get_untracked() {
+            studio.template.set(project.template.clone());
+        }
+        if studio.local {
+            studio
+                .metrics_bytes
+                .set(Some(crate::local::METRICS.to_vec()));
+        }
+    } else if !apply_choice(studio, id) {
+        toast(studio, "模板不存在或已被删除", "bad");
+        return;
+    }
+    studio.template_preset.set(id.to_string());
+    persist(studio);
+    rebuild_now(studio);
+}
+
+fn template_store() -> BTreeMap<String, String> {
+    storage()
+        .and_then(|storage| storage.get_item("soma.templates").ok().flatten())
+        .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+        .unwrap_or_default()
+}
+
+fn write_template_store(map: &BTreeMap<String, String>) {
+    let Some(storage) = storage() else {
+        return;
+    };
+    if let Ok(text) = serde_json::to_string(map) {
+        let _ = storage.set_item("soma.templates", &text);
+    }
+}
+
+pub fn custom_template(name: &str) -> Option<String> {
+    template_store().remove(name)
+}
+
+pub fn save_custom_template(studio: Studio, name: &str, yaml: &str) {
+    let name = name.trim();
+    if name.is_empty() {
+        toast(studio, "先给模板起一个名字", "bad");
+        return;
+    }
+    let mut map = template_store();
+    map.insert(name.to_string(), yaml.to_string());
+    write_template_store(&map);
+    studio.custom_templates.set(map.into_keys().collect());
+    toast(studio, format!("模板「{name}」已保存"), "ok");
+}
+
+pub fn delete_custom_template(studio: Studio, name: &str) {
+    let mut map = template_store();
+    if map.remove(name).is_some() {
+        write_template_store(&map);
+        studio.custom_templates.set(map.into_keys().collect());
+        if studio.template_preset.get_untracked() == format!("custom:{name}") {
+            studio.template_preset.set(String::from("plex"));
+        }
+        toast(studio, format!("模板「{name}」已删除"), "ok");
+    }
 }
 
 /// First paint for a browser-local session. Everything needed to lay out the
@@ -341,6 +448,8 @@ pub fn apply_local_project(studio: Studio) {
     install_fonts(&project);
     studio.project.set(Some(project.clone()));
     studio.tree.set(crate::local::tree());
+    let preset = studio.template_preset.get_untracked();
+    apply_choice(studio, &preset);
     rebuild_now(studio);
 }
 
@@ -1169,6 +1278,17 @@ pub fn init_preferences(studio: Studio) {
     {
         studio.split.set(split.clamp(0.18, 0.82));
     }
+    if let Some(preset) = storage
+        .get_item("soma.template_preset")
+        .ok()
+        .flatten()
+        .filter(|value| !value.is_empty())
+    {
+        studio.template_preset.set(preset);
+    }
+    studio
+        .custom_templates
+        .set(template_store().into_keys().collect());
 }
 
 pub fn set_theme(studio: Studio, theme: &str) {
@@ -1239,6 +1359,10 @@ pub fn persist(studio: Studio) {
     let _ = storage.set_item(
         "soma.split",
         &format!("{:.4}", studio.split.get_untracked()),
+    );
+    let _ = storage.set_item(
+        "soma.template_preset",
+        &studio.template_preset.get_untracked(),
     );
 }
 

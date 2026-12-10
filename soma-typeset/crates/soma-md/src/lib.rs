@@ -435,6 +435,7 @@ pub fn parse_markdown_with_meta(source: &str, meta: DocumentMeta) -> Document {
     lift_latex_footnotes(&mut blocks, &mut footnotes);
     document.blocks = blocks;
     document.footnotes = footnotes;
+    soma_doc::normalize::fold_cjk_punctuation(&mut document);
     document.mark_title_heading();
     document.renumber();
     document

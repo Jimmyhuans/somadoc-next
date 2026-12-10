@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased — 2026-12-10
+## Unreleased — 2026-12-11
+
+- Studio gains a template picker left of the rebuild button and an editable
+  模板 YAML panel. `长文 / 小说（宋体）` is a new built-in preset: serif body,
+  10.5 pt / 1.8, 2 em first-line indent, zero paragraph gap, 26 mm margins,
+  with its own `novel.smt` metrics table. Custom templates are saved by name in
+  `localStorage` and appear in the picker; deleting the active one falls back
+  to Plex. The serif face pair is fetched only when the template asks for
+  `family: serif` (ADR-0146).
+- A DocIR normaliser folds ASCII `, . : ; ! ?` to full-width forms when they
+  follow Han, shared by Markdown, HTML, LaTeX and DOCX. Digits, URLs, code,
+  math, diagrams and raw payloads are untouched; the pass is idempotent
+  (ADR-0147).
+- Studio PDF export now uses `display_title()` for metadata, matching the CLI;
+  a heading-only document gets a `/Title` instead of an empty dictionary.
+- Static gate adds S15 (preset picker swaps template, metrics and proof face),
+  S16 (save/delete a custom template) and S17 (serif PDF is embedded and
+  titled).
 
 - A full-width mark now sets the punctuation budget even when the other
   glyph is a narrow ASCII quote or bracket. `。"` uses the full-width tight

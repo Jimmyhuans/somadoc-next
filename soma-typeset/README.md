@@ -277,6 +277,13 @@ font APIs. Clean-room provenance is in [`PROVENANCE.md`](PROVENANCE.md).
   measures the body, mono and math faces with `tools/metrics-gen`, and renders
   `examples/book/full.tex` to `plex.pdf` plus the multi-language code sample
   `examples/templates/code.md` to `code.pdf`.
+- Long-form page (`examples/templates/novel.yaml`, ADR-0146): serif Source Han
+  Serif SC at 10.5pt on a 1.8 baseline, 2em first-line indent, no paragraph
+  gap, centred chapter headings and a centred quotation block on A4. It ships
+  with `novel.smt`, so `family: serif` is measured and drawn with the same
+  face. `scripts/novel.sh` renders `examples/book/full.tex` to `novel.pdf`;
+  Studio exposes both designs in the tab-bar picker and lets users save their
+  own YAML in `localStorage`.
 - First-release artifact (`examples/book`, ADR-0031/ADR-0032/ADR-0033): `scripts/book.sh`
   renders an eleven-page book from `examples/book/book.tex` + `book.yaml` — generated
   cover, roman-numbered front matter, contents with leaders plus figure/table

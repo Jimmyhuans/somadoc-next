@@ -65,7 +65,8 @@ pub fn parse_latex_inline_fragment(source: &str) -> (Vec<Inline>, Vec<FootnoteDe
     let cleaned = strip_comments(source);
     let expanded = macros::expand(&cleaned);
     let mut parser = Parser::new(&expanded);
-    let inlines = parser.parse_inlines(false);
+    let mut inlines = parser.parse_inlines(false);
+    soma_doc::normalize::fold_inlines(&mut inlines);
     (inlines, parser.footnotes)
 }
 
@@ -146,6 +147,7 @@ pub fn parse_latex_with_meta(source: &str, mut meta: DocumentMeta) -> Document {
     let mut document = Document::new(meta);
     document.blocks = blocks;
     document.footnotes = footnotes;
+    soma_doc::normalize::fold_cjk_punctuation(&mut document);
     document.mark_title_heading();
     document.renumber();
     document

@@ -208,6 +208,7 @@ pub fn parse_html_with_meta(source: &str, meta: DocumentMeta) -> Document {
     build_blocks(&nodes, &mut blocks);
     let mut document = Document::new(meta);
     document.blocks = blocks;
+    soma_doc::normalize::fold_cjk_punctuation(&mut document);
     document.mark_title_heading();
     document.renumber();
     document
@@ -224,6 +225,7 @@ pub fn parse_html_fragment(source: &str) -> Vec<Block> {
     let nodes = parse_tree(source);
     let mut blocks = Vec::new();
     build_blocks(&nodes, &mut blocks);
+    soma_doc::normalize::fold_blocks(&mut blocks);
     blocks
 }
 

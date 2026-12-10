@@ -163,6 +163,8 @@ only).
 | [0143](0143-plex-body-tracking.md) | Plex body gets 0.03 em tracking; table cells override it to zero so the capability table keeps two pages | Accepted |
 | [0144](0144-centred-display-blocks-and-code-wrapping.md) | Block quotes centre their text; code panels are centred by equal insets with left-aligned code that wraps at spaces; left-aligned lines use the ragged line model; `modelVersion` 8 | Accepted |
 | [0145](0145-mixed-width-marks-and-outside-breath.md) | A full-width mark sets the pair budget even next to a narrow ASCII quote/bracket; a blank side below its target gains fixed width, so `。”` hugs and `"那` breathes; `rulesVersion` 10 | Accepted |
+| [0146](0146-template-presets-and-editor.md) | Studio built-in `novel` preset (serif, 10.5/1.8, 2em indent, 26 mm margins) with its own metrics table; tab-bar picker; editable YAML with named templates in `localStorage`; serif faces fetched only when used | Accepted |
+| [0147](0147-fold-ascii-punctuation-after-han.md) | Fold ASCII `, . : ; ! ?` to full-width forms after Han in a DocIR normaliser shared by MD/HTML/LaTeX/DOCX; skip code, math, URLs and digits; idempotent | Accepted |
 
 ## Rules
 

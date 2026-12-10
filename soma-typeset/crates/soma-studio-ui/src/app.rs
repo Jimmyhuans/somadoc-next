@@ -294,6 +294,7 @@ fn Workspace() -> impl IntoView {
 fn AuxPage() -> impl IntoView {
     let studio = use_studio();
     let title = move || studio.aux.get().map(Aux::title).unwrap_or("").to_string();
+    let template_name = RwSignal::new(String::new());
     view! {
         <section class="doc-page" hidden=move || { studio.aux.get().is_none() }>
             <h1>{title}</h1>
@@ -301,7 +302,7 @@ fn AuxPage() -> impl IntoView {
                 <button class="ghost" style="height:26px;margin-right:8px"
                     on:click=move |_| studio.aux.set(None)>"← 返回"</button>
                 {move || match studio.aux.get() {
-                    Some(Aux::Template) => "模板是纯 YAML；这里只读展示当前生效的文件。",
+                    Some(Aux::Template) => "模板是纯 YAML；编辑后「应用并重排」，或另存为自定义模板。",
                     Some(Aux::Engine) => "引擎配置是参数层，不属于模板。改动会换 paramHash。",
                     Some(Aux::Capabilities) => "前端对每种源文构造的声明；与 docs/capabilities.md 同源。",
                     Some(Aux::Fonts) => if studio.local { "静态字体文件；浏览器用同一族名注入 @font-face，PDF 复用同一份字节。" } else { "服务端为这次会话提供的字体；浏览器用同一族名注入 @font-face。" },
@@ -315,10 +316,61 @@ fn AuxPage() -> impl IntoView {
                         <div class="panel-head">
                             <div>
                                 <h2>"模板 YAML"</h2>
-                                <p>{move || studio.project.with(|project| project.as_ref().and_then(|project| project.template_path.clone()).unwrap_or_else(|| String::from("built-in plex"))) }</p>
+                                <p>{move || {
+                                    let preset = studio.template_preset.get();
+                                    crate::local::preset(&preset)
+                                        .map(|preset| preset.label.to_string())
+                                        .or_else(|| preset.strip_prefix("custom:").map(|name| format!("自定义模板 · {name}（localStorage）")))
+                                        .unwrap_or_else(|| String::from("项目自带模板"))
+                                }}</p>
                             </div>
+                            <span class="fill"></span>
+                            <button class="ghost" style="height:26px"
+                                on:click=move |_| state::rebuild_now(studio)>"应用并重排"</button>
                         </div>
-                        <pre class="mono" style="margin:0;border:0;border-radius:0;max-height:64vh;white-space:pre-wrap">{move || studio.template.get()}</pre>
+                        <textarea class="template-editor" spellcheck="false"
+                            prop:value=move || studio.template.get()
+                            on:input=move |event| studio.template.set(event_target_value(&event))></textarea>
+                        <div class="template-actions">
+                            <input class="page-input template-name" placeholder="模板名称" aria-label="模板名称"
+                                prop:value=move || template_name.get()
+                                on:input=move |event| template_name.set(event_target_value(&event))/>
+                            <button class="ghost" style="height:26px"
+                                on:click=move |_| {
+                                    let name = template_name.get_untracked().trim().to_string();
+                                    let yaml = studio.template.get_untracked();
+                                    state::save_custom_template(studio, &name, &yaml);
+                                    if !name.is_empty() {
+                                        studio.template_preset.set(format!("custom:{name}"));
+                                        persist(studio);
+                                        template_name.set(String::new());
+                                    }
+                                }>"另存为自定义模板"</button>
+                            <span class="faint">"保存到本机；顶部下拉菜单立即可用。"</span>
+                        </div>
+                        <div class="template-list">
+                            <span class="nav-title">"自定义模板"</span>
+                            {move || {
+                                let names = studio.custom_templates.get();
+                                if names.is_empty() {
+                                    view! { <span class="faint">"还没有保存的模板。"</span> }.into_any()
+                                } else {
+                                    names.into_iter().map(|name| {
+                                        let load = format!("custom:{name}");
+                                        let remove = name.clone();
+                                        view! {
+                                            <div class="template-row">
+                                                <span class="nav-label">{name}</span>
+                                                <button class="ghost small" title="载入并按此模板重排"
+                                                    on:click=move |_| state::select_template(studio, &load)>"载入"</button>
+                                                <button class="ghost small" title="删除这个模板"
+                                                    on:click=move |_| state::delete_custom_template(studio, &remove)>"删除"</button>
+                                            </div>
+                                        }
+                                    }).collect_view().into_any()
+                                }
+                            }}
+                        </div>
                     </div>
                 }.into_any(),
                 Some(Aux::Engine) => view! {

@@ -243,7 +243,10 @@ The script runs:
     baselines, tabs, panels, themes, page fragments and Shadow DOM, live
     rebuilds and IME, inspect/overlay agreement, CSP and external-resource
     checks, font probe with/without fonts, SSE `built`/`error`, PDF page count,
-    and the assistant's no-engine-write boundary
+    and the assistant's no-engine-write boundary. The static gate
+    (`scripts/static.sh`) adds S12–S17: local PDF, file upload, source
+    diagnostics, the template picker with its metrics swap, saving/deleting a
+    custom template, and a serif PDF with a title.
 
 CI calls the same script, so a local pass and CI pass mean the same thing.
 

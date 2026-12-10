@@ -12,7 +12,7 @@ use soma_studio_core::SourceFormat;
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, Event, EventInit, HtmlElement, PointerEvent, PointerEventInit};
 
-use crate::state::{self, Mode, Studio};
+use crate::state::{self, Aux, Mode, Studio};
 
 pub fn install(studio: Studio) {
     let Some(window) = web_sys::window() else {
@@ -75,6 +75,12 @@ async fn run(studio: Studio, only: Option<String>) {
             lines.push(s13(studio).await);
             emit(&document, &lines);
             lines.push(s14(&document, studio).await);
+            emit(&document, &lines);
+            lines.push(s15(&document, studio).await);
+            emit(&document, &lines);
+            lines.push(s16(&document, studio).await);
+            emit(&document, &lines);
+            lines.push(s17(studio).await);
             emit(&document, &lines);
         } else {
             lines.push(s2(&document, studio).await);
@@ -1130,6 +1136,151 @@ async fn s14(document: &Document, studio: Studio) -> String {
             selected.0, selected.1
         ),
     )
+}
+
+/// Local mode: the tab-bar picker swaps both the template and its metrics
+/// table, and the proof follows with the serif face.
+async fn s15(document: &Document, studio: Studio) -> String {
+    let Some(select) = query(document, ".template-select")
+        .and_then(|element| element.dyn_into::<web_sys::HtmlSelectElement>().ok())
+    else {
+        return result("S15", false, "缺少模板选择");
+    };
+    select.set_value("novel");
+    fire(select.as_ref(), "change");
+    let built = wait_for(
+        || {
+            !studio.building.get_untracked()
+                && studio
+                    .template
+                    .with(|template| template.contains("family: serif"))
+        },
+        120,
+    )
+    .await;
+    let metrics_ok = studio.metrics_bytes.with_untracked(|bytes| {
+        bytes.as_ref().map(|bytes| bytes.len()) == Some(crate::local::NOVEL_METRICS.len())
+    });
+    let family = shadow_host(document, 1)
+        .and_then(|shadow| shadow.query_selector(".block").ok().flatten())
+        .and_then(|element| {
+            web_sys::window().and_then(|window| window.get_computed_style(&element).ok().flatten())
+        })
+        .map(|style| style.get_property_value("font-family").unwrap_or_default())
+        .unwrap_or_default();
+    let serif_ok = family.to_lowercase().contains("source han serif");
+
+    select.set_value("plex");
+    fire(select.as_ref(), "change");
+    let back_ok = wait_for(
+        || {
+            !studio.building.get_untracked()
+                && studio
+                    .template
+                    .with(|template| !template.contains("family: serif"))
+        },
+        120,
+    )
+    .await;
+    result(
+        "S15",
+        built && metrics_ok && serif_ok && back_ok,
+        format!("切到宋体 {built} · 度量表 {metrics_ok} · 校样字体 {family} · 切回 {back_ok}"),
+    )
+}
+
+/// Local mode: the template panel edits the live YAML and saves a named copy to
+/// localStorage; deletion removes it from the picker's source list.
+async fn s16(document: &Document, studio: Studio) -> String {
+    studio.aux.set(Some(Aux::Template));
+    TimeoutFuture::new(160).await;
+    let Some(editor) = query(document, ".template-editor")
+        .and_then(|element| element.dyn_into::<web_sys::HtmlTextAreaElement>().ok())
+    else {
+        studio.aux.set(None);
+        return result("S16", false, "缺少模板编辑框");
+    };
+    let Some(name) = query(document, ".template-name")
+        .and_then(|element| element.dyn_into::<web_sys::HtmlInputElement>().ok())
+    else {
+        studio.aux.set(None);
+        return result("S16", false, "缺少模板名称");
+    };
+    let sample = String::from("name: selftest-template\nversion: 1\n");
+    editor.set_value(&sample);
+    fire(editor.as_ref(), "input");
+    name.set_value("selftest-template");
+    fire(name.as_ref(), "input");
+    TimeoutFuture::new(80).await;
+    let clicked = query_all(document, ".template-actions button")
+        .into_iter()
+        .find(|button| text(button).contains("另存为"))
+        .map(|button| {
+            click(&button);
+            true
+        })
+        .unwrap_or(false);
+    let stored = wait_for(
+        || {
+            studio
+                .custom_templates
+                .with(|names| names.iter().any(|name| name == "selftest-template"))
+        },
+        40,
+    )
+    .await;
+    let yaml_ok = state::custom_template("selftest-template")
+        .map(|yaml| yaml.contains("selftest-template"))
+        .unwrap_or(false);
+    state::delete_custom_template(studio, "selftest-template");
+    let removed = state::custom_template("selftest-template").is_none();
+    state::select_template(studio, "plex");
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    studio.aux.set(None);
+    result(
+        "S16",
+        clicked && stored && yaml_ok && removed,
+        format!("保存按钮 {clicked} · 列表 {stored} · YAML {yaml_ok} · 删除 {removed}"),
+    )
+}
+
+/// Local mode: exporting while the serif template is active must embed the
+/// serif face and produce a titled PDF through the same renderer as the proof.
+async fn s17(studio: Studio) -> String {
+    state::select_template(studio, "novel");
+    let built = wait_for(
+        || {
+            !studio.building.get_untracked()
+                && studio
+                    .template
+                    .with(|template| template.contains("family: serif"))
+        },
+        120,
+    )
+    .await;
+    let outcome = match crate::local::pdf(studio).await {
+        Ok(bytes) => {
+            let serif = bytes
+                .windows(b"SomaSerif".len())
+                .any(|window| window == b"SomaSerif");
+            let title = bytes
+                .windows(b"/Title".len())
+                .any(|window| window == b"/Title");
+            let ok = built && serif && title && bytes.len() > 20_000;
+            result(
+                "S17",
+                ok,
+                format!(
+                    "宋体 PDF {} KB · 嵌入 {serif} · 标题 {title} · 构建 {built}",
+                    bytes.len().div_ceil(1024)
+                ),
+            )
+        }
+        Err(error) => result("S17", false, error),
+    };
+    state::select_template(studio, "plex");
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    outcome
 }
 
 /// Local mode: the PDF must be written by wasm, not by Axum. Runs before S2

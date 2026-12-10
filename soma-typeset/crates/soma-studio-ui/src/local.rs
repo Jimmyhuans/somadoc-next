@@ -25,9 +25,55 @@ use crate::state::Studio;
 /// point: replace the prose, keep editing, and the proof follows.
 pub const SOURCE: &str = include_str!("../../../examples/book/welcome.md");
 pub const TEMPLATE: &str = include_str!("../../../examples/templates/plex.yaml");
+pub const NOVEL_TEMPLATE: &str = include_str!("../../../examples/templates/novel.yaml");
 pub const ENGINE: &str = include_str!("../../../examples/templates/proposal.engine");
 pub const METRICS: &[u8] = include_bytes!("../../../examples/templates/plex.smt");
+pub const NOVEL_METRICS: &[u8] = include_bytes!("../../../examples/templates/novel.smt");
 pub const HYPHENATION: &str = include_str!("../../../examples/book/hyphen-en.pat");
+
+/// A built-in page design. The template and the metrics table travel
+/// together: a preset that changes the body family must also switch the
+/// advances the breaker uses, or the proof and the PDF would disagree.
+pub struct Preset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub template: &'static str,
+    pub metrics: &'static [u8],
+}
+
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        id: "plex",
+        label: "Plex（默认）",
+        template: TEMPLATE,
+        metrics: METRICS,
+    },
+    Preset {
+        id: "novel",
+        label: "长文 / 小说（宋体）",
+        template: NOVEL_TEMPLATE,
+        metrics: NOVEL_METRICS,
+    },
+];
+
+pub fn preset(id: &str) -> Option<&'static Preset> {
+    PRESETS.iter().find(|preset| preset.id == id)
+}
+
+/// The body family a template asks for. The serif face is Source Han Serif SC
+/// in the browser bundle; everything else measures and draws with Plex.
+pub fn uses_serif(template: &str) -> bool {
+    template.contains("family: serif")
+}
+
+/// Pick the metrics table that matches a template's body family.
+pub fn metrics_for_template(template: &str) -> &'static [u8] {
+    if uses_serif(template) {
+        NOVEL_METRICS
+    } else {
+        METRICS
+    }
+}
 
 /// GB2312 levels 1+2 subsets (6 763 characters), shared by the proof and PDF.
 /// The same bytes are served to `@font-face`, so exporting a PDF does not
@@ -35,17 +81,21 @@ pub const HYPHENATION: &str = include_str!("../../../examples/book/hyphen-en.pat
 /// boxes in the browser; the native CLI still has the full faces.
 const PLEX_REGULAR: &str = "/fonts/v2/IBMPlexSansSC_Regular.ttf";
 const PLEX_BOLD: &str = "/fonts/v2/IBMPlexSansSC_Bold.ttf";
+const SERIF_REGULAR: &str = "/fonts/v2/SourceHanSerifCN_Regular.otf";
+const SERIF_BOLD: &str = "/fonts/v2/SourceHanSerifCN_Bold.otf";
 const MONO_REGULAR: &str = "/fonts/v2/NotoSansMono-Regular.ttf";
 const MONO_BOLD: &str = "/fonts/v2/NotoSansMono-Bold.ttf";
 const MATH: &str = "/fonts/v2/NewCMMath-Regular.otf";
 
-const FONTS: &[(&str, &str)] = &[
+const BASE_FONTS: &[(&str, &str)] = &[
     ("plex", PLEX_REGULAR),
     ("plex-bold", PLEX_BOLD),
     ("mono", MONO_REGULAR),
     ("mono-bold", MONO_BOLD),
     ("math", MATH),
 ];
+
+const SERIF_FONTS: &[(&str, &str)] = &[("serif", SERIF_REGULAR), ("serif-bold", SERIF_BOLD)];
 
 /// True unless the page is on loopback, where the native host is the developer
 /// workflow. The public bundle is served from hosts we do not know in advance
@@ -119,8 +169,8 @@ fn fonts() -> Vec<FontInfo> {
         font("mono-bold", "Noto Sans Mono", MONO_BOLD, "bold"),
         font("sans", "IBM Plex Sans SC", PLEX_REGULAR, "normal"),
         font("sans-bold", "IBM Plex Sans SC", PLEX_BOLD, "bold"),
-        font("serif", "IBM Plex Sans SC", PLEX_REGULAR, "normal"),
-        font("serif-bold", "IBM Plex Sans SC", PLEX_BOLD, "bold"),
+        font("serif", "Source Han Serif SC", SERIF_REGULAR, "normal"),
+        font("serif-bold", "Source Han Serif SC", SERIF_BOLD, "bold"),
     ]
 }
 
@@ -168,10 +218,30 @@ pub async fn asset(src: &str) -> Result<Vec<u8>, String> {
 }
 
 async fn font_cache(studio: Studio) -> Result<Arc<BTreeMap<String, Vec<u8>>>, String> {
-    if let Some(cache) = studio.pdf_fonts.get_untracked() {
-        return Ok(cache);
+    // Only the faces the current template can draw with are fetched. The
+    // serif pair is 4 MB; a Plex document must not pay for it.
+    let mut urls: Vec<(&str, &str)> = BASE_FONTS.to_vec();
+    if uses_serif(&studio.template.get_untracked()) {
+        urls.extend_from_slice(SERIF_FONTS);
     }
-    let cache = Arc::new(fetch_fonts(FONTS).await?);
+    let existing = studio.pdf_fonts.get_untracked();
+    let missing: Vec<(&str, &str)> = urls
+        .into_iter()
+        .filter(|(name, _)| {
+            !existing
+                .as_ref()
+                .map(|map| map.contains_key(*name))
+                .unwrap_or(false)
+        })
+        .collect();
+    if missing.is_empty() {
+        if let Some(cache) = existing {
+            return Ok(cache);
+        }
+    }
+    let mut map = existing.map(|cache| (*cache).clone()).unwrap_or_default();
+    map.extend(fetch_fonts(&missing).await?);
+    let cache = Arc::new(map);
     studio.pdf_fonts.set(Some(cache.clone()));
     Ok(cache)
 }
@@ -188,6 +258,7 @@ async fn fetch_fonts(urls: &[(&str, &str)]) -> Result<BTreeMap<String, Vec<u8>>,
 /// same files the proof uses, so the browser usually serves them from cache and
 /// there is no coverage check or fallback download.
 pub async fn pdf(studio: Studio) -> Result<Vec<u8>, String> {
+    let serif_body = uses_serif(&studio.template.get_untracked());
     let cache = font_cache(studio).await?;
     let bytes = studio.build.with_untracked(|app| {
         let Some(app) = app.as_ref() else {
@@ -204,15 +275,39 @@ pub async fn pdf(studio: Studio) -> Result<Vec<u8>, String> {
             .map_err(|error| format!("Noto Sans Mono Bold: {error}"))?;
         let math = PdfFont::from_bytes(cache["math"].clone(), 0)
             .map_err(|error| format!("NewComputerModernMath: {error}"))?;
+        let serif = if serif_body {
+            Some(
+                PdfFont::from_bytes(cache["serif"].clone(), 0)
+                    .map_err(|error| format!("Source Han Serif SC: {error}"))?,
+            )
+        } else {
+            None
+        };
+        let serif_bold = if serif_body {
+            Some(
+                PdfFont::from_bytes(cache["serif-bold"].clone(), 0)
+                    .map_err(|error| format!("Source Han Serif SC Bold: {error}"))?,
+            )
+        } else {
+            None
+        };
+        let (regular, bold) = if serif_body {
+            (
+                serif.as_ref().expect("serif face fetched"),
+                serif_bold.as_ref().expect("serif bold face fetched"),
+            )
+        } else {
+            (&plex, &plex_bold)
+        };
         let fonts = PdfFonts {
-            regular: &plex,
-            bold: Some(&plex_bold),
+            regular,
+            bold: Some(bold),
             sans: Some(&plex),
             sans_bold: Some(&plex_bold),
             mono: Some(&mono),
             mono_bold: Some(&mono_bold),
             math: Some(&math),
-            fallback: Some(&plex),
+            fallback: Some(regular),
         };
         let author = {
             let names: Vec<&str> = build
@@ -228,7 +323,7 @@ pub async fn pdf(studio: Studio) -> Result<Vec<u8>, String> {
                 Some(names.join(", "))
             }
         };
-        let title = build.document.title_text();
+        let title = build.document.display_title();
         let metadata = PdfMetadata {
             title: title.as_deref(),
             author: author.as_deref(),

@@ -134,6 +134,7 @@ pub fn parse_docx_with_media(bytes: &[u8]) -> Result<(Document, Vec<MediaFile>),
         SourceKind::Word,
     ));
     document.source_map = source_map;
+    soma_doc::normalize::fold_cjk_punctuation(&mut document);
     document.renumber();
     Ok((document, media))
 }
