@@ -40,9 +40,11 @@ use soma_core::{
     PunctClass, StyleId, SyntaxClass, VerticalParams as KernelVerticalParams, Width,
 };
 use soma_doc::{Block, CellAlign, Document, Inline, NodeId};
+pub use soma_rules::LIST_MARKER_GAP;
 use soma_rules::{
     is_full_width_punct, pair_gap, paragraph_from_code_line, paragraph_from_spans,
     paragraph_from_text, punct_shrink_budget, InlineSpan, RuleError, SpanKind,
+    LIST_MARKER_SEPARATOR,
 };
 use soma_template::{ComputedStyle, ResolvedPage, StyledDoc};
 
@@ -2020,34 +2022,52 @@ impl Builder<'_> {
                                     let inlines = if description {
                                         paragraph.inlines.clone()
                                     } else {
-                                        self.prefixed_inlines(&paragraph.inlines, &marker)
+                                        self.prefixed_inlines_marker(&paragraph.inlines, &marker)
                                     };
                                     let style = self.style(paragraph.meta.id, item_style);
                                     // The template's negative first-indent says
                                     // "hang"; the actual hang is the measured
-                                    // marker prefix, not the template's 1.2em
-                                    // guess. Otherwise the first text column and
-                                    // the wrapped lines differ by the font's
-                                    // bullet/space advance.
+                                    // marker prefix plus the fixed label gap,
+                                    // not the template's 1.2em guess. Otherwise
+                                    // the first text column and the wrapped
+                                    // lines differ by the font's advance.
                                     let marker_width = if description {
                                         None
                                     } else {
-                                        Some(self.metrics.advance(&format!("{marker} "), style))
+                                        Some(Width(
+                                            self.metrics.advance(&marker, style).0
+                                                + LIST_MARKER_GAP.0,
+                                        ))
                                     };
                                     // `10.` compiles to two atoms (`10`, `.`),
-                                    // while `•` is one; the marker's own text
-                                    // count keeps the content index exact.
+                                    // while `•` is one; the private separator is
+                                    // not an atom, so its count stays the marker
+                                    // text's atom count.
                                     let marker_atoms = if description {
                                         None
                                     } else {
                                         paragraph_from_text(
-                                            &format!("{marker} "),
+                                            &format!("{marker}{LIST_MARKER_SEPARATOR}"),
                                             ParagraphStyle::default(),
                                             style,
                                         )
                                         .ok()
                                         .map(|paragraph| paragraph.atoms.len() as u32)
                                     };
+                                    // A two-digit marker is wider than the
+                                    // template's item column. Widen the text
+                                    // column by the difference; the fixed label
+                                    // boundary makes the actual prefix exactly
+                                    // `marker_width`, so the pin cannot double-
+                                    // spend the gap.
+                                    let mut marker_extra = Width::ZERO;
+                                    if let Some(width) = marker_width {
+                                        if width.0 > item_indent.0 {
+                                            marker_extra = Width(width.0 - item_indent.0);
+                                            self.extra_left =
+                                                self.extra_left.saturating_add(marker_extra);
+                                        }
+                                    }
                                     self.suppress_hang = description;
                                     let result = self.paragraph_item_with_hang(
                                         paragraph.meta.id,
@@ -2057,6 +2077,7 @@ impl Builder<'_> {
                                         marker_width,
                                         marker_atoms,
                                     );
+                                    self.extra_left = Width(self.extra_left.0 - marker_extra.0);
                                     self.suppress_hang = false;
                                     if let Some(item) = result? {
                                         items.push(item);
@@ -2980,14 +3001,22 @@ impl Builder<'_> {
                 // punctuation: the source space is correctly absorbed, but
                 // the marker gap still has to be pinned.
                 let separator = marker_atoms as usize - 1;
-                let absorbed = paragraph.boundaries[separator].kind == BoundaryKind::Normal;
-                // The marker gap is a structural space, not a source space
-                // next to a full-width mark: it must count in the line's
-                // natural width even when ADR-0126 absorbed the source space.
-                // Without this the pin adds the gap after breaking and the
-                // line's last box overruns the measure by the same amount.
-                paragraph.boundaries[separator].kind = BoundaryKind::Space;
-                absorbed_marker = absorbed;
+                // A fixed MarkerSpace already has its final width and no
+                // stretch/shrink. Do not rewrite it as a source Space: that
+                // would replace the 0.5 em label gap with the face's space
+                // width and make the pin spend the difference.
+                if paragraph.boundaries[separator].kind == BoundaryKind::MarkerSpace {
+                    absorbed_marker = false;
+                } else {
+                    let absorbed = paragraph.boundaries[separator].kind == BoundaryKind::Normal;
+                    // The marker gap is a structural space, not a source space
+                    // next to a full-width mark: it must count in the line's
+                    // natural width even when ADR-0126 absorbed the source space.
+                    // Without this the pin adds the gap after breaking and the
+                    // line's last box overruns the measure by the same amount.
+                    paragraph.boundaries[separator].kind = BoundaryKind::Space;
+                    absorbed_marker = absorbed;
+                }
                 paragraph.boundaries[separator].glue.stretch = Width::ZERO;
                 paragraph.boundaries[separator].glue.shrink = Width::ZERO;
                 marker_content = Some(marker_atoms);
@@ -3254,7 +3283,9 @@ impl Builder<'_> {
             for (index, boundary) in paragraph.boundaries.iter().enumerate() {
                 width += match boundary.kind {
                     BoundaryKind::Space => self.metrics.space_width(paragraph.atoms[index].style).0,
-                    BoundaryKind::Normal | BoundaryKind::Hyphen => boundary.glue.width.0,
+                    BoundaryKind::Normal | BoundaryKind::Hyphen | BoundaryKind::MarkerSpace => {
+                        boundary.glue.width.0
+                    }
                 };
             }
             widest = widest.max(width);
@@ -3499,6 +3530,63 @@ impl Builder<'_> {
         let mut stage = FallbackStage::Normal;
         let highlight = !self.styled.table().syntax().is_empty();
         let mut lexer = soma_highlight::Lexer::new(lang);
+
+        // A language tag in the panel's top-right corner. It is a normal line
+        // in the block's atom table, so PDF/SVG/HTML draw it through the same
+        // path as code; it does not participate in code breaking. `text` and
+        // `plain` are not worth tagging.
+        if computed.code_label {
+            if let Some(language) =
+                lang.filter(|tag| !tag.is_empty() && *tag != "text" && *tag != "plain")
+            {
+                let label_style = self.styled.code_label_style();
+                let label = self.computed(label_style);
+                let inner_width =
+                    Width((self.content_width.0 - pad_left.0 - computed.padding_right.0).max(1));
+                let label_style_para = ParagraphStyle {
+                    width: inner_width,
+                    first_indent: Width::ZERO,
+                    hang: Width::ZERO,
+                    tracking: label.tracking,
+                    line_height: label.line_height,
+                    align: Align::Left,
+                };
+                if let Ok(paragraph) = paragraph_from_text(
+                    &language.to_ascii_uppercase(),
+                    label_style_para,
+                    label_style,
+                ) {
+                    if let Ok(mut result) = break_paragraph(&paragraph, self.metrics, self.engine) {
+                        if let Some(line) = result.lines.first_mut() {
+                            let base = atoms.len() as u32;
+                            atoms.extend(paragraph.atoms.iter().map(|atom| TextEntry {
+                                text: atom.text.clone(),
+                                style: atom.style,
+                                decorations: atom.decor,
+                                link: atom.link.clone(),
+                                syntax: None,
+                            }));
+                            line.start += base;
+                            line.end += base;
+                            for box_ in &mut line.boxes {
+                                box_.atom += base;
+                            }
+                            align_lines(core::slice::from_mut(line), Align::Right);
+                            for box_ in &mut line.boxes {
+                                box_.x = Width(box_.x.0 + pad_left.0);
+                            }
+                            let height = line.height;
+                            lines.push(PlacedLine {
+                                y: pad_top,
+                                hang: 0,
+                                line: line.clone(),
+                            });
+                            y = y + height + Width::from_em_frac(1, 4);
+                        }
+                    }
+                }
+            }
+        }
 
         // Code is not wrapped in v1: each source line keeps its own line and a
         // long line may overflow. The panel is full-measure; `pad_left` and
@@ -3991,6 +4079,22 @@ impl Builder<'_> {
         out.push(Inline::Text(soma_doc::Text::new(
             soma_doc::NodeMeta::synthesized(),
             format!("{prefix} "),
+        )));
+        out.extend_from_slice(inlines);
+        out
+    }
+
+    /// The list-marker prefix uses the private separator that the rules layer
+    /// turns into a fixed 0.5 em boundary. It is not a Unicode space, so it
+    /// cannot be collapsed to the face's normal space width.
+    fn prefixed_inlines_marker(&mut self, inlines: &[Inline], prefix: &str) -> Vec<Inline> {
+        if prefix.is_empty() {
+            return inlines.to_vec();
+        }
+        let mut out = Vec::with_capacity(inlines.len() + 1);
+        out.push(Inline::Text(soma_doc::Text::new(
+            soma_doc::NodeMeta::synthesized(),
+            format!("{prefix}{LIST_MARKER_SEPARATOR}"),
         )));
         out.extend_from_slice(inlines);
         out

@@ -474,7 +474,9 @@ impl<'a> Shaped<'a> {
         for (index, boundary) in paragraph.boundaries.iter().enumerate() {
             let width = match boundary.kind {
                 BoundaryKind::Space => metrics.space_width(paragraph.atoms[index].style).0 as i64,
-                BoundaryKind::Normal | BoundaryKind::Hyphen => boundary.glue.width.0 as i64,
+                BoundaryKind::Normal | BoundaryKind::Hyphen | BoundaryKind::MarkerSpace => {
+                    boundary.glue.width.0 as i64
+                }
             };
             let boundary_stretch = boundary.glue.stretch.0.max(0) as i64;
             let boundary_shrink = boundary.glue.shrink.0.max(0) as i64;

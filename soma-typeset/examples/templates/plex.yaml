@@ -248,13 +248,15 @@ styles:
   - selector:
       element: listItem
     declarations:
-      indent-left: 1.2em
+      # The marker's fixed 0.5em label gap plus a 1em bullet/`1.` advance is
+      # 1.5em; the text column and the wrapped lines share it.
+      indent-left: 1.5em
 
   - selector:
       element: paragraph
       within: listItem
     declarations:
-      first-indent: -1.2em
+      first-indent: -1.5em
       # Items are separate thoughts: 0.2 em above each item keeps a numbered
       # or bulleted run from reading as one dense block. Wrapped lines keep
       # the normal line height.
@@ -277,8 +279,23 @@ styles:
       padding-right: 0.8em
       padding-bottom: 0.5em
       padding-left: 0.8em
+      # Draw the fence's language tag in the panel's top-right corner.
+      code-label: true
       space-before: 0pt
       space-after: 14pt
+
+  # The language tag in the code panel's top-right corner. Layout uppercases
+  # the info string and right-aligns the tag inside the panel padding.
+  - selector:
+      element: codeLabel
+    declarations:
+      family: mono
+      font-size: 7.5pt
+      line-height: 1.2
+      letter-spacing: 0.08em
+      color: "#666666"
+      weight: normal
+      align: left
 
   # Inline code is the same mono face, muted like the reference's
   # --inline-code-color; it keeps the line height of the body text.

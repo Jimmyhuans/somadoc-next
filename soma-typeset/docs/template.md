@@ -243,7 +243,7 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 
 | 继承 | 不继承（每个节点重置） |
 |---|---|
-| `font-size`、`line-height`、`align`、`family`、`color`、`weight`、`slant`、`small-caps` | `first-indent`、`indent-left`、`indent-right`、`background`、`padding-top`、`padding-right`、`padding-bottom`、`padding-left`、`space-before`、`space-after`、`space-before-plus`、`space-before-minus`、`space-after-plus`、`space-after-minus`、`widow-lines`、`orphan-lines`、`hanging-punctuation`、`hanging-cap`、`baseline-grid`、`rule-width`、`underline`、`keep-with-next`、`page-break-before` |
+| `font-size`、`line-height`、`align`、`family`、`color`、`weight`、`slant`、`small-caps` | `first-indent`、`indent-left`、`indent-right`、`background`、`padding-top`、`padding-right`、`padding-bottom`、`padding-left`、`space-before`、`space-after`、`space-before-plus`、`space-before-minus`、`space-after-plus`、`space-after-minus`、`widow-lines`、`orphan-lines`、`hanging-punctuation`、`hanging-cap`、`baseline-grid`、`rule-width`、`code-label`、`underline`、`keep-with-next`、`page-break-before` |
 
 布局属性不继承，所以单元内边距不是“继承 body 的缩进”，而是显式写
 `element: paragraph` + `within: cell` + `indent-left/indent-right`；
@@ -267,6 +267,7 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 | `hanging-cap` | length | 悬挂上限（默认 `0.5em`） |
 | `baseline-grid` | length | 行高与间距量化到网格；`0` 关闭 |
 | `rule-width` | length | `thematicBreak` 线条厚度；不写时按 `line-height / 2` 推导（ADR-0137） |
+| `code-label` | `true` / `false` | 在 `codeBlock` 右上角画语言标签；标签样式用 `element: codeLabel`（ADR-0137） |
 | `align` | `justify` / `left` / `center` / `right` | `justify` 两端对齐；`left` 只按自然宽度摆放；`center`/`right` 在断行后整行平移（ADR-0031） |
 | `family` | 文本 | 字体族 token：`serif`（默认）、`sans`、`mono`（ADR-0089） |
 | `color` | `#rrggbb` / `rrggbb` | 打包成 `0xRRGGBB` |
@@ -282,9 +283,12 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 `element: codeBlock`。布局在分页前就计算出面板高度：
 
 - 面板宽度 = 版心宽度；
-- 面板高度 = `padding-top` + 各行行高 + `padding-bottom`；
+- 面板高度 = `padding-top` + 可选语言标签行 + 各行行高 + `padding-bottom`；
 - 每行 `y` 从 `padding-top` 起算，每个字形的 `x` 右移 `padding-left`；
 - 代码行不换行；过长命令从行尾溢出，而不是被拆成不可复制的两段。
+- `codeBlock` 的 `code-label: true` 在右上角画围栏 info string 的大写标签；
+  标签样式是 `element: codeLabel`（Plex：7.5pt / 1.2 / 0.08em / `#666`），
+  不参与代码断行，也不改变代码行的起点。`text` / `plain` 不画。
 
 因此三种渲染器只画背景矩形和已有坐标，不再各自计算内边距。Plex 参考模板的
 值取自 Rust book：`background: "#f6f7f6"`，水平 `0.8em`（代码字号）、
@@ -400,15 +404,16 @@ colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发
 最后一段的 6pt 段距不会让正文贴上来（ADR-0128）。引文现在是 9.5pt / 1.55、
 左右 2em；中文强调由布局加 `着重号` 点，拉丁斜体保留。表题与表格间 6pt、
 图题与图片间 6pt，题注后回到 14pt。列表项的悬挂宽度由 marker 的实测 advance
-决定（`• ` 与 `10. ` 不同宽），`first-indent: -1.2em` 只声明悬挂意图，
-不再决定文字列的位置（ADR-0123）。`thematicBreak` 用 `rule-width: 0.5pt`
-画发丝线，不再从行高推导成实心条。
+加固定 `0.5em` 标签间隙决定（`•` 与 `10.` 不同宽）；`first-indent: -1.5em`
+只声明悬挂意图，两位编号会把文字列按实测宽度加宽（ADR-0123、ADR-0137）。
+`thematicBreak` 用 `rule-width: 0.5pt` 画发丝线，不再从行高推导成实心条。
 
 运行 `scripts/plex.sh` 会用本机 Plex 面与 Noto Sans Mono 生成度量表
 （不随仓库分发字体）。模板只认 `family` token，不认字体名：没有 Plex 时用
 `SOMA_PLEX_REGULAR` / `SOMA_PLEX_BOLD` / `SOMA_PLEX_MONO` 指向 Noto Sans CJK
-或 Source Han，并用同一组 `--face` 参数重生度量表即可；Noto 的覆盖与许可见
-`docs/fonts.md`。脚本排出：
+或 Source Han，并用同一组 `--face` 参数重生度量表即可；`scripts/noto.sh`
+就是这份替换的现成示例（输出 `examples/templates/out/noto.pdf`）。Noto 的
+覆盖与许可见 `docs/fonts.md`。脚本排出：
 
 - `examples/templates/out/plex.pdf`：`examples/book/full.tex` 的全能力样张；
 - `examples/templates/out/code.pdf`：`examples/templates/code.md` 的

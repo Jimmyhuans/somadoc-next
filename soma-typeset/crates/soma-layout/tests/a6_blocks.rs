@@ -12,7 +12,7 @@ use soma_doc::inline::{Container, FootnoteRef, Image, Inline};
 use soma_doc::meta::ImageRef;
 use soma_doc::node::NodeMeta;
 use soma_doc::{Block, CellAlign, Document, FootnoteDef};
-use soma_layout::{layout, BoxKind, TextSource, FOOTNOTE_MARKER};
+use soma_layout::{layout, BoxKind, TextSource, FOOTNOTE_MARKER, LIST_MARKER_GAP};
 use soma_template::FontWeight;
 
 const CODE_PANEL: &str = r##"
@@ -40,6 +40,39 @@ styles:
       padding-top: 1em
       padding-left: 3em
       padding-bottom: 2em
+"##;
+
+const CODE_LABEL: &str = r##"
+name: code-label
+page:
+  size: custom
+  width: 100mm
+  height: 60mm
+  margin: 4mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10pt
+      line-height: 1.5
+  - selector:
+      element: codeBlock
+    declarations:
+      font-size: 8pt
+      line-height: 1.4
+      background: "#f6f7f6"
+      padding-top: 1em
+      padding-right: 1em
+      padding-bottom: 1em
+      padding-left: 1em
+      code-label: true
+  - selector:
+      element: codeLabel
+    declarations:
+      font-size: 7.5pt
+      line-height: 1.2
+      letter-spacing: 0.08em
+      color: "#666666"
 "##;
 
 const TABLE_ALIGN: &str = r##"
@@ -161,6 +194,39 @@ fn a_column_alignment_overrides_the_cell_default() {
     assert!(
         right_box.x.0 + right_box.advance.0 <= right.width.0,
         "right-aligned glyph stays inside the cell"
+    );
+}
+
+#[test]
+fn a_code_block_language_label_sits_in_the_top_right() {
+    let doc = document(vec![Block::CodeBlock(CodeBlock::new(
+        NodeMeta::synthesized(),
+        Some("rust".into()),
+        "fn main() {\n}\n",
+    ))]);
+    let styled = styled(&doc, CODE_LABEL);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = &layout.pages[0].blocks[0];
+
+    assert_eq!(block.lines.len(), 3, "label plus two code lines");
+    let code_style = styled
+        .style_of(block.node)
+        .and_then(|id| styled.table().get(id))
+        .expect("code style");
+    assert_eq!(block.lines[0].y, code_style.padding_top);
+    let label_line = &block.lines[0].line;
+    let first = label_line.boxes.first().expect("label box");
+    let last = label_line.boxes.last().expect("label box");
+    let label = layout.text.atom_text(block.node, first.atom);
+    assert!(label.starts_with('R'), "uppercase language tag: {label}");
+    assert_eq!(
+        last.x.0 + last.advance.0,
+        block.width.0 - code_style.padding_right.0,
+        "the tag ends inside the right padding"
+    );
+    assert!(
+        block.lines[1].y.0 > block.lines[0].y.0,
+        "code starts below the label"
     );
 }
 
@@ -1063,7 +1129,13 @@ fn a_bullet_item_starts_with_its_marker_and_is_indented() {
         "\u{2022}",
         "the item is marked"
     );
-    assert_eq!(block.x.0, 8192 + 4915, "2em list + 1.2em item");
+    let style = styled.style_of(block.node).expect("item paragraph style");
+    let marker_width = metrics().advance("\u{2022}", style) + LIST_MARKER_GAP;
+    assert_eq!(
+        block.x.0,
+        8192 + marker_width.0,
+        "2em list + the measured marker column"
+    );
     assert_eq!(
         block.x.0 + block.width.0,
         body.width.0,
@@ -1159,7 +1231,8 @@ fn a_list_marker_hangs_outside_the_text_column() {
     let second = &block.lines[1].line;
     let short = &layout.pages[0].blocks[1].lines[0].line;
 
-    let marker_width = ink.advance("\u{2022} ", styled.style_of(block.node).unwrap());
+    let marker_width =
+        ink.advance("\u{2022}", styled.style_of(block.node).unwrap()) + LIST_MARKER_GAP;
 
     assert_eq!(
         first.indent.0, -marker_width.0,
@@ -1227,7 +1300,8 @@ fn a_two_digit_ordered_marker_keeps_the_text_column() {
     let first = &block.lines[0].line;
     let second = &block.lines[1].line;
 
-    let marker_width = metrics().advance("10. ", styled.style_of(block.node).unwrap());
+    let marker_width =
+        metrics().advance("10.", styled.style_of(block.node).unwrap()) + LIST_MARKER_GAP;
     assert_eq!(
         first.indent.0, -marker_width.0,
         "the hang is the measured two-digit marker"

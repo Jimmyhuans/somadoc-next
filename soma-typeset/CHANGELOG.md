@@ -2,6 +2,14 @@
 
 ## Unreleased — 2026-12-10
 
+- Code blocks can draw the fence's language tag in the panel's top-right
+  corner (`codeBlock { code-label: true }`, `element: codeLabel`); Plex uses
+  7.5 pt uppercase mono with 0.08 em tracking. The tag is a normal text line,
+  so it does not participate in code breaking.
+- List markers now use a fixed 0.5 em `\labelsep` (`BoundaryKind::MarkerSpace`,
+  private `U+E002` sentinel) instead of the face's 2.5 pt space. The Plex
+  `listItem` column is 1.5 em; two-digit numbers widen the text column by the
+  measured marker width.
 - The Plex default template now has a 16/13/11.5/10.5 pt heading scale with
   42/28/22/18 pt above and 28/12/8/6 pt below, a 20 pt document-title role for
   a leading H1, a 0.5 pt `thematicBreak` (`rule-width`), 2 em CJK quotations at

@@ -123,6 +123,8 @@ pub struct ComputedStyle {
     pub small_caps: bool,
     pub keep_with_next: bool,
     pub page_break_before: bool,
+    /// Draw the code fence's language tag in the panel's top-right corner.
+    pub code_label: bool,
 }
 
 impl ComputedStyle {
@@ -162,6 +164,7 @@ impl ComputedStyle {
             small_caps: false,
             keep_with_next: false,
             page_break_before: false,
+            code_label: false,
         }
     }
 
@@ -351,6 +354,8 @@ pub struct StyledDoc {
     figure_caption_style: StyleId,
     /// Style for generated table captions (`element: tableCaption`).
     table_caption_style: StyleId,
+    /// Style for the generated language tag inside a code panel.
+    code_label_style: StyleId,
     /// Style for generated index entries (`element: indexEntry`).
     index_style: StyleId,
     /// Style for the index heading (`element: indexTitle`).
@@ -484,6 +489,11 @@ impl StyledDoc {
     /// Style of generated table captions.
     pub fn table_caption_style(&self) -> StyleId {
         self.table_caption_style
+    }
+
+    /// Style of the generated language tag inside a code panel.
+    pub fn code_label_style(&self) -> StyleId {
+        self.code_label_style
     }
 
     /// Style of generated index entries.
@@ -721,6 +731,7 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
     let folio_style = intern_element(&mut resolver, "folio", &root)?;
     let figure_caption_style = intern_element(&mut resolver, "figureCaption", &root)?;
     let table_caption_style = intern_element(&mut resolver, "tableCaption", &root)?;
+    let code_label_style = intern_element(&mut resolver, "codeLabel", &root)?;
     let index_style = intern_element(&mut resolver, "indexEntry", &root)?;
     let index_title_style = intern_element(&mut resolver, "indexTitle", &root)?;
 
@@ -770,6 +781,7 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         layout_mode: template.layout,
         figure_caption_style,
         table_caption_style,
+        code_label_style,
         index_style,
         index_title_style,
         cover_styles,
@@ -1093,7 +1105,7 @@ impl Resolver<'_> {
 
 /// Fixed application order: `font-size` first, then `line-height`, then the
 /// remaining properties. This makes the result independent of YAML key order.
-const PROPERTY_ORDER: [Property; 32] = [
+const PROPERTY_ORDER: [Property; 33] = [
     Property::FontSize,
     Property::LineHeight,
     Property::FirstIndent,
@@ -1126,6 +1138,7 @@ const PROPERTY_ORDER: [Property; 32] = [
     Property::SmallCaps,
     Property::KeepWithNext,
     Property::PageBreakBefore,
+    Property::CodeLabel,
 ];
 
 fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, body_pt: Rational) {
@@ -1203,6 +1216,7 @@ fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, b
         (Property::SmallCaps, PropertyValue::Bool(flag)) => style.small_caps = *flag,
         (Property::KeepWithNext, PropertyValue::Bool(flag)) => style.keep_with_next = *flag,
         (Property::PageBreakBefore, PropertyValue::Bool(flag)) => style.page_break_before = *flag,
+        (Property::CodeLabel, PropertyValue::Bool(flag)) => style.code_label = *flag,
         _ => {}
     }
 }

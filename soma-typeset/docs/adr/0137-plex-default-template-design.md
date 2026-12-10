@@ -41,8 +41,10 @@ edges ad hoc:
   it to a third page.
 - `thematicBreak`: the new `rule-width` property (0.5 pt in Plex); `color`
   remains `#333333`.
-- Nested lists add 1 em instead of 2 em (`list within listItem`), keeping the
-  top-level 2 em list + 1.2 em item geometry.
+- List items use a 1.5 em item column: a 1 em bullet/`1.` advance plus
+  LaTeX's 0.5 em `\labelsep`. The rules layer turns the private `U+E002`
+  separator into `BoundaryKind::MarkerSpace` with a fixed 0.5 em glue, so the
+  gap is not the face's 2.5 pt space. Nested lists add 1 em instead of 2 em.
 - Quotations: 2 em both sides, 9.5 pt / 1.55, `#333333`; italic stays for Latin.
 - Inline code: `#555555` (7.5:1 on white) at the unchanged 8.75 pt.
 - Cover: `cover.colophon: bottom` pins the colophon block to the content bottom;
@@ -62,12 +64,23 @@ edges ad hoc:
   separates. Column alignment changes `LayoutResult` coordinates for tables
   authored with `:---`/`:---:`/`---:` but not page counts.
 
-### P2: emphasis
+### P2: emphasis, marker gap and code labels
 
 - `Decorations::EMPHASIS_DOT` is set on `Inline::Emphasis` runs. PDF and SVG
   draw a dot under each Han character; HTML uses `text-emphasis: dot`. Latin
   atoms skip the dot, so their italic remains.
-- The dot is a renderer decision, not a breaker input; no line breaks change.
+- The list-marker separator is a private `U+E002` sentinel. `soma-rules` turns
+  it into `BoundaryKind::MarkerSpace` with `LIST_MARKER_GAP` (0.5 em), and the
+  breaker/layout read its glue directly instead of `Metrics::space_width`.
+  `marker_atoms` still counts only the marker text, so the pin finds the first
+  text atom; a two-digit marker widens `extra_left` to the measured column.
+- The dots and the marker gap are renderer/boundary decisions, not breaker
+  inputs; no line breaks change.
+- `codeBlock` has an optional `code-label` boolean. When on, `code_item` adds
+  a right-aligned line at the panel top using the generated `codeLabel` style
+  (Plex: 7.5 pt, 1.2, 0.08 em tracking, `#666`); `text`/`plain` fences do not
+  get a tag. The label is a normal text line in the block's atom table, so all
+  three renderers draw it through the existing path.
 
 ## Consequences
 
@@ -84,8 +97,10 @@ edges ad hoc:
 - CJK emphasis is visible in all three renderers; the PDF glyph is a small
   square dot, the SVG a `<rect data-emphasis="1">`, the HTML a CSS
   `text-emphasis` run.
-- `rule-width` is a new template property; `docs/template.md` lists it as
-  non-inherited.
+- `rule-width` and `code-label` are new template properties;
+  `docs/template.md` lists them as non-inherited.
+- A code block with a language now reserves one 7.5 pt label line plus a 1/4 em
+  gap at the top of its panel; `code.pdf` stays at three pages.
 
 ## Alternatives considered
 
@@ -109,7 +124,14 @@ edges ad hoc:
 - `cargo test --workspace` passes (Plex and book reference hashes/lengths
   updated; new table-header, column-alignment and emphasis tests).
 - `scripts/plex.sh` renders `plex.pdf` (9 pages), `code.pdf` (3 pages) and
-  `tikz-sample.pdf` (2 pages).
+  `tikz-sample.pdf` (2 pages). `code.pdf` page 1 shows `RUST`/`C` tags in the
+  panel corners; the code lines themselves are unchanged.
+- `crates/soma-rules/tests/marker_gap.rs` asserts the private marker separator
+  is `BoundaryKind::MarkerSpace` with a fixed 0.5 em glue; the list tests pin
+  the 1.5 em text column and the two-digit widening.
+- `a6_blocks::a_code_block_language_label_sits_in_the_top_right` pins the code
+  label line and its right edge; `cjk_emphasis_carries_the_dot_decoration`
+  pins the PDF/SVG/HTML emphasis hook.
 - The five page-count fixtures above are unchanged.
 - PDF/SVG/HTML previews of `welcome.md` show two emphasis dots under “斜体”;
   `full.tex` page 3 shows a bold table header.
@@ -118,12 +140,11 @@ edges ad hoc:
 
 ## Follow-ups (not in this ADR)
 
-- List marker separator: LaTeX's `\labelsep` is 0.5 em; the engine still uses
-  a 2.5 pt ASCII space. A correct fix needs a fixed-width space boundary in the
-  rules layer, not another Unicode space (en/em spaces are collapsed to the
-  normal space width).
-- Code-block language label: an optional 7.5 pt top-right tag; it needs a style
-  slot and vertical reservation, so it is not enabled in the default.
+- Noto/Source Han fallback: `scripts/noto.sh` regenerates a matching metrics
+  table and renders `welcome.md` with the same `plex.yaml`; no separate YAML is
+  forked.
+- The optional running header is already expressible with `page.header` and
+  `header-text`; it stays off by default.
 - A Noto/Source Han font preset: the template is font-agnostic; the CLI needs a
   matching metrics table. Document the command rather than fork the YAML.
 - Optional running header: `page.header`/`header-text` already exist; the

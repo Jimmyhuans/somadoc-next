@@ -2,8 +2,9 @@
 
 状态：**已实现**。不改 `docs/architecture-v2.md`、K-P 内核；P0 模板项、P1
 表头/列对齐、P2 的 `rule-width`、封面底部锚定、`role: title` 与中文着重号
-已落地（ADR-0137）。列表 marker 的 0.5em 间隙、代码块语言标签与 Noto
-预设仍是 ADR-0137 的 follow-ups。
+已落地（ADR-0137）：P0、P1，以及 P2 的 `rule-width`、封面底部锚定、
+`role: title`、中文着重号、列表 marker 0.5em 与代码块语言标签。Noto/Source Han
+作为字体替换路径写入 `docs/template.md`，不 fork 一份 YAML。
 
 一句话：**保留 A4 / 10pt / 14.4pt 行高 / 14pt 段距的 LaTeX article 骨架，
 修掉字阶、节奏、分隔线、嵌套列表、引文、封面、行内代码七处视觉缺口；
@@ -55,7 +56,7 @@ Noto Mono + NewCM Math 的字体分工、booktabs 三线表与水填列宽、脚
 | H2 | 12 pt，10 / 12 pt | 上方总计 24 pt，下方 12 pt |
 | H3 | 11 pt，6 / 8 pt | 上方总计 20 pt，下方 8 pt |
 | H4 | 10.5 pt 斜体，2 / 6 pt | 上方总计 16 pt，下方 6 pt |
-| 列表 | 块 2em，项 1.2em，项距 0.2em | 文字列 3.2em；标记与文字间隙实测 2.5 pt |
+| 列表 | 块 2em，项 1.5em，项距 0.2em | 文字列 3.5em；标记与文字间隙 **0.5em** |
 | 嵌套列表 | 每层再 +3.2em | 第三层文字列 9.6em（约版心 21%） |
 | 引文 | 左右 1.5em，10 pt 斜体 | Plex SC 无 italic 面，CJK 实际不倾斜 |
 | 代码块 | 8.75 pt / 1.4，底 `#f6f7f6` | 0.5em / 0.8em 内边距 |
@@ -158,7 +159,7 @@ H4 的斜体在 Plex SC 上无效（无 italic 面），改粗体至少能被看
 
 ### 3.4 嵌套列表：每层 3.2em → 2.2em
 
-顶层列表 2em + 项 1.2em 的几何保持不动（见 §5.2 的标记间隙说明），
+顶层列表 2em + 项 1.5em 的几何由 §5.2 的固定 0.5em 标记间隙决定，
 只把嵌套列表的增量从 2em 降到 1em：
 
 ```yaml
@@ -171,7 +172,7 @@ H4 的斜体在 Plex SC 上无效（无 italic 面），改粗体至少能被看
     space-after: 6pt
 ```
 
-实测第三层文字列从 9.6em（约 96 pt）降到 7.6em（约 76 pt），
+实测第三层文字列从 9.6em（约 96 pt）降到 8.5em（约 85 pt），
 《全能力排样》第 2 页的三层列表不再被挤成窄条；`capabilities` 仍 2 页、
 `full` 仍 9 页。
 
@@ -266,10 +267,15 @@ soma-typeset 0.1.0
 | `heading level 4` | space-before / after | 2 / 6 | **4 / 6** |
 | `heading role: title` | font-size / space | — | **20pt / 28 / 24** |
 | `thematicBreak` | rule-width / color | 从行高推导 / 默认 `#333` | **0.5pt / `#333333`** |
+| `listItem` | indent-left | 1.2em | **1.5em** |
+| `paragraph within listItem` | first-indent | -1.2em | **-1.5em** |
+| list marker | gap | `space_width`（2.5pt） | **0.5em（MarkerSpace）** |
 | `list within listItem` | indent-left | 继承 2em | **1em** |
 | `blockQuote` | indent-left / right | 1.5em | **2em** |
 | `blockQuote` | font-size / line-height / color | 10pt / 1.44 / 继承 | **9.5pt / 1.55 / `#333333`** |
 | `code` | color | `#6e6b5e` | **`#555555`** |
+| `codeBlock` | code-label | false | **true** |
+| `codeLabel` | font-size / tracking / color | — | **7.5pt / 0.08em / `#666666`** |
 | `indexTitle` | font-size | 15pt | **16pt** |
 | `coverTitle` | space-before | 34mm | **40mm** |
 | `coverSubtitle` | space-after | 20mm | **28mm** |
@@ -379,13 +385,13 @@ DocIR，表的 canonical DocIR 字节会变，相关 golden/哈希要同步；�
 已实现：布局给 `Inline::Emphasis` 打 `Decorations::EMPHASIS_DOT`，PDF/SVG
 在汉字下画点，HTML 用 `text-emphasis: dot`；拉丁文仍走 italic。
 
-### 5.2 列表标记间隙 2.5 pt（未做）
+### 5.2 列表标记间隙 0.5 em（已实现）
 
-引擎把 marker 前缀写成 `"• "`，空格是普通空格（10 pt 下 2.5 pt）；模板把
-`listItem` 的 `indent-left` 从 1.2em 调到 1.5/1.75em，标记与文字的间隙仍是
-2.5 pt（文本列被 pin 到 item 列）。LaTeX 的 `\labelsep` 是 0.5em（5 pt）。
-要真正加宽，需要改前缀为 en space，或新增 `marker-sep` 属性；同时要测
-两位/三位编号（`10.`、`100.`）不压住文字。P2。
+规则层新增 `BoundaryKind::MarkerSpace`：marker 前缀用私有哨兵 `U+E002`，
+生成一个固定 `0.5em` 的边界，不再依赖字面的 `space_width`，也不会被
+en/em space 的折叠规则吃掉。模板 `listItem` 用 1.5em，与 `•`/`1.` 的
+advance + 0.5em 对齐；两位编号（`10.`）由布局按实测 marker 宽度加宽文字列。
+`crates/soma-rules/tests/marker_gap.rs` 锁住边界类型与宽度。
 
 ### 5.3 封面底部锚定（已实现）
 
@@ -396,8 +402,9 @@ DocIR，表的 canonical DocIR 字节会变，相关 golden/哈希要同步；�
 ### 5.4 其他
 
 - **分隔线宽度属性**：`rule-width` 已落地；`rule-color` 继续用 `color`。
-- **代码块语言标签**：7.5 pt、大写字距、右上角；可选，不影响代码断行。
-  需要一个新的样式槽与面板顶部预留，暂未默认开启。
+- **代码块语言标签**：已实现。`codeBlock { code-label: true }` 为围栏 info
+  string 画 7.5pt 大写标签，样式用 `element: codeLabel`；标签是面板顶部的
+  普通文本行，不参与代码断行。Plex 已开启，`code.pdf` 仍 3 页。
 - **`role: title`**：已由 `Document::mark_title_heading` 落地：无封面的
   文档把首个 H1 标成 `title`，Plex 用 20pt / 28 / 24，后续 H1 保持 16pt。
 - **可选页眉**：长文档的运行页眉；默认仍关闭，`page.header` + `header-text`
@@ -434,7 +441,7 @@ DocIR，表的 canonical DocIR 字节会变，相关 golden/哈希要同步；�
 1. 字阶 H1 16 / H2 13 / H3 11.5 / H4 10.5 bold；索引标题 15 → 16。
 2. 节奏 H2 14/12、H3 8/8、H4 4/6；H1 28/28 不动。
 3. `thematicBreak` `rule-width: 0.5pt` 细线。
-4. 嵌套列表 `indent-left: 1em`。
+4. `listItem` 1.5em / `first-indent` -1.5em；嵌套列表 `indent-left: 1em`。
 5. 引文 9.5 / 1.55 / 2em / `#333`。
 6. 行内代码 `#555`。
 7. 封面 40 mm / 28 mm + `cover.colophon: bottom`。
@@ -462,9 +469,9 @@ DocIR，表的 canonical DocIR 字节会变，相关 golden/哈希要同步；�
 
 ### P2（按需）
 
-已落地：着重号、封面底部锚定、`rule-width`、`role: title`。
-仍待做：marker separator（需要规则层的固定宽 space boundary）、代码语言标签、
-可选页眉的示例、Noto 备用字体预设。
+已落地：着重号、封面底部锚定、`rule-width`、`role: title`、marker 0.5em、
+代码块语言标签。可选页眉已有 `page.header` / `header-text` 能力，默认关闭；
+`scripts/noto.sh` 用 Noto/Source Han 跑同一套 `plex.yaml`，不 fork 模板。
 
 ---
 

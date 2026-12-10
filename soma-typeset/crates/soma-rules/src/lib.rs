@@ -42,6 +42,15 @@ pub const CJK_LATIN_SHRINK: Width = Width::from_em_frac(1, 16);
 pub const SPACE_STRETCH: Width = Width::from_em_frac(1, 8);
 pub const SPACE_SHRINK: Width = Width::from_em_frac(1, 8);
 
+/// Private sentinel between a list marker and its text. The rules layer turns
+/// it into a fixed [`LIST_MARKER_GAP`] boundary instead of a source space, so
+/// `•`/`1.` gets LaTeX's `\labelsep` without a wide Unicode space (which the
+/// space normaliser would collapse to `Metrics::space_width`). It never becomes
+/// an atom and is never drawn.
+pub const LIST_MARKER_SEPARATOR: char = '\u{e002}';
+/// Fixed list-marker label gap, 0.5 em (LaTeX `\labelsep`).
+pub const LIST_MARKER_GAP: Width = Width::from_em_frac(1, 2);
+
 /// Publication status of a rule.
 ///
 /// `Tbd` rows must not be used as Gate Q evidence, and a hard constraint
@@ -703,6 +712,9 @@ enum Join {
     Attach,
     /// Start of a continuation piece of a hyphenated word.
     Hyphen,
+    /// A fixed-width list-marker label gap. Unlike `Space`, its width does not
+    /// depend on the face's space advance.
+    MarkerSpace,
     /// A break opportunity inside inline math with its glue and penalty.
     Math(Width, i32),
     /// A break after a space inside inline code. The space is kept in the
@@ -772,6 +784,12 @@ impl<'a> Builder<'a> {
 
         while index < chars.len() {
             let current = chars[index];
+
+            if current == LIST_MARKER_SEPARATOR {
+                self.join = Join::MarkerSpace;
+                index += 1;
+                continue;
+            }
 
             if current.is_whitespace() {
                 self.space();
@@ -923,6 +941,17 @@ fn push_atom(
         let boundary = match join {
             Join::Normal => normal_boundary(previous, &atom),
             Join::Space => space_boundary(previous, &atom),
+            Join::MarkerSpace => Boundary {
+                breakable: Breakability::Allowed,
+                kind: BoundaryKind::MarkerSpace,
+                role: BoundaryRole::Plain,
+                glue: Glue {
+                    width: LIST_MARKER_GAP,
+                    ..Glue::default()
+                },
+                penalty: 0,
+                pair_squeeze: Width::ZERO,
+            },
             Join::Forced => Boundary {
                 breakable: Breakability::Forced,
                 kind: BoundaryKind::Normal,

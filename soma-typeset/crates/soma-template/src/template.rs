@@ -27,6 +27,8 @@ pub const ELEMENTS: &[&str] = &[
     "listItem",
     "blockQuote",
     "codeBlock",
+    // The small language tag inside a code panel; generated, not a DocIR node.
+    "codeLabel",
     "mathBlock",
     "diagram",
     "figure",
@@ -725,6 +727,7 @@ pub enum Property {
     SmallCaps,
     KeepWithNext,
     PageBreakBefore,
+    CodeLabel,
 }
 
 impl Property {
@@ -762,6 +765,7 @@ impl Property {
             Self::SmallCaps => "small-caps",
             Self::KeepWithNext => "keep-with-next",
             Self::PageBreakBefore => "page-break-before",
+            Self::CodeLabel => "code-label",
         }
     }
 
@@ -799,6 +803,7 @@ impl Property {
             "small-caps" => Self::SmallCaps,
             "keep-with-next" => Self::KeepWithNext,
             "page-break-before" => Self::PageBreakBefore,
+            "code-label" => Self::CodeLabel,
             _ => return None,
         })
     }
@@ -1675,7 +1680,8 @@ fn parse_declaration(
         | Property::SmallCaps
         | Property::KeepWithNext
         | Property::PageBreakBefore
-        | Property::HangingPunctuation => {
+        | Property::HangingPunctuation
+        | Property::CodeLabel => {
             let flag = match text.as_str() {
                 "true" | "yes" => true,
                 "false" | "no" => false,

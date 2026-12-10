@@ -87,6 +87,10 @@ pub enum BoundaryKind {
     /// A source whitespace boundary. Its width is resolved through
     /// `Metrics::space_width` at layout time.
     Space,
+    /// A fixed-width gap (the list-marker label separator). Its width is the
+    /// boundary's `glue.width`; it must not be replaced by
+    /// `Metrics::space_width`.
+    MarkerSpace,
     /// A hyphenation point inside a Latin word. The line may break here, and
     /// the broken line ends with a hyphen glyph (ADR-0059).
     Hyphen,
