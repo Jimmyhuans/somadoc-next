@@ -23,6 +23,12 @@ normative contracts with historical reports; the distinction matters.
 | [`capabilities.md`](capabilities.md) | Frontend capability matrix |
 | [`corpus-calibration.md`](corpus-calibration.md) | Corpus and calibration numbers |
 
+## Competitive research
+
+| Document | Role |
+|---|---|
+| [`competitive/weavon-vs-soma.md`](competitive/weavon-vs-soma.md) | Weavon v0.3.0 vs SOMA: source evidence, same-sample comparison, positioning and strategy. Non-normative. |
+
 ## Historical / non-normative
 
 The `a*-report.md`, `k*-report.md`, `e1-q-report.md`, `proposal-*.md`,

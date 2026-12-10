@@ -1,0 +1,13 @@
+@page {
+  size: A4;
+  margin: 25mm;
+  @bottom-center { content: counter(page); font-size: 9pt; color: #555; }
+}
+body { font-size: 10.5pt; line-height: 1.6; text-align: justify; hyphens: auto; }
+h1 { font-size: 18pt; text-align: center; margin: 0 0 1.2em 0; }
+h2 { font-size: 14pt; margin: 1.4em 0 0.6em 0; }
+p { text-indent: 2em; margin: 0 0 0.5em 0; }
+blockquote { margin: 0.8em 2em; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border-bottom: 0.5pt solid #999; padding: 0.25em 0.5em; }
+code { font-size: 0.9em; }
