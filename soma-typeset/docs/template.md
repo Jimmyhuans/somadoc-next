@@ -405,7 +405,10 @@ colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发
 画发丝线，不再从行高推导成实心条。
 
 运行 `scripts/plex.sh` 会用本机 Plex 面与 Noto Sans Mono 生成度量表
-（不随仓库分发字体），并排出：
+（不随仓库分发字体）。模板只认 `family` token，不认字体名：没有 Plex 时用
+`SOMA_PLEX_REGULAR` / `SOMA_PLEX_BOLD` / `SOMA_PLEX_MONO` 指向 Noto Sans CJK
+或 Source Han，并用同一组 `--face` 参数重生度量表即可；Noto 的覆盖与许可见
+`docs/fonts.md`。脚本排出：
 
 - `examples/templates/out/plex.pdf`：`examples/book/full.tex` 的全能力样张；
 - `examples/templates/out/code.pdf`：`examples/templates/code.md` 的
