@@ -124,7 +124,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   <dl class="meta">
     <div><dt>构建</dt><dd><code>main@75352fa</code> + 本轮工作树（列宽/列表盒模型/预览适配）</dd></div>
     <div><dt>日期</dt><dd>2026-12-10</dd></div>
-    <div><dt>规模</dt><dd>29 个 crate · 99,710 行 Rust · 134 份 ADR · 1,059 个测试（另 1 个 ignored）</dd></div>
+    <div><dt>规模</dt><dd>29 个 crate · 99,719 行 Rust · 134 份 ADR · 1,059 个测试（另 1 个 ignored）</dd></div>
     <div><dt>环境</dt><dd>Linux x86_64 · Rust 1.99 · <code>wasm32-wasip1</code> · <code>wasm32-unknown-unknown</code> · A4 / 10pt 基准</dd></div>
     <div><dt>字体</dt><dd>默认模板 IBM Plex Sans SC（正文/标题/代码）· 数学 New Computer Modern Math · 浏览器校样/PDF 用 GB2312 一、二级子集（7,199 字）</dd></div>
     <div><dt>数据源</dt><dd><code>docs/*.md</code> · <code>docs/adr/0001–0134</code> · <code>scripts/gates.sh</code> · <code>scripts/studio.sh</code> · <code>scripts/local-assets.sh</code> · <code>corpus/zh</code> · <code>docs/competitive/benchmark-zh</code></dd></div>
@@ -150,7 +150,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   <div class="counter"><b>1,059</b><span>测试 / 0 失败</span></div>
   <div class="counter"><b>12 + S</b><span>门禁检查 / 全绿</span></div>
   <div class="counter"><b>134</b><span>ADR / 冻结架构</span></div>
-  <div class="counter"><b>29</b><span>crate / 99,710 行</span></div>
+  <div class="counter"><b>29</b><span>crate / 99,719 行</span></div>
 </div>
 
 <table>
@@ -850,7 +850,7 @@ Axum 的 <code>soma-studio</code> 只保留文件读写、字体服务和可选�
 
 <h3>10.2 验证与数字</h3>
 <ul>
-  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,059 passed / 1 ignored</b>；共 134 份 ADR、29 个 crate、99,710 行 Rust。</li>
+  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,059 passed / 1 ignored</b>；共 134 份 ADR、29 个 crate、99,719 行 Rust。</li>
   <li><b>浏览器门禁：</b>公网 <code>?selftest=1</code> → S1–S10 + S12–S14 全过；S12 为本地 PDF 224 KB / 50 ms，S13 为浏览器 File 打开 HTML 并重建，S14 为源文诊断面板 + 波浪线 + 点击定位。</li>
   <li><b>静态门禁：</b><code>scripts/static.sh</code> → 无 Axum 的文件服务器上 S1/S3–S10/S12–S14 全过；会话 0 次 <code>/api</code>；<code>/api/health</code> 为 404。</li>
   <li><b>服务端门禁：</b><code>scripts/studio.sh</code> → S1–S11 全过；S2/S11 在本地模式按设计跳过。</li>
