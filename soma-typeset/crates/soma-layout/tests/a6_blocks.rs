@@ -1043,10 +1043,19 @@ fn a_list_marker_hangs_outside_the_text_column() {
         text_box.x, second.boxes[0].x,
         "the first text column and the wrapped line share an absolute x"
     );
-    assert!(
-        first.trim_left.0 > 0,
-        "the wrapped first line trims the bullet bearing, so this test exercises the undo"
+    assert_eq!(
+        first.trim_left.0, 0,
+        "a hanging marker keeps its bearing in the margin; trimming it would push the text past the right edge"
     );
+    if let Some(last) = first.boxes.last() {
+        assert!(
+            last.x.0 + last.advance.0 <= first.indent.0 + first.target_width.0 + 1,
+            "the first text line must not end past the measure: {} > {} (last {:?})",
+            last.x.0 + last.advance.0,
+            first.indent.0 + first.target_width.0,
+            last
+        );
+    }
     assert_eq!(
         first.boxes[0].x, short.boxes[0].x,
         "a wrapped item and an unwrapped item put their marker on the same column"

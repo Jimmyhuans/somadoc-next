@@ -285,8 +285,9 @@ styles:
       space-before: 0pt
       space-after: 14pt
 
-  # Cells breathe: a 1.5 line height and a small symmetric pad keep a dense
-  # capability matrix readable without changing the table's width.
+  # Cells breathe: a 1.5 line height and a 0.15 em symmetric pad keep a dense
+  # capability matrix readable without changing the table's width. Two
+  # adjacent rows meet at 0.3 em, about three points at 10 pt.
   - selector:
       element: paragraph
       within: cell
@@ -294,8 +295,8 @@ styles:
       first-indent: 0
       align: left
       line-height: 1.5
-      space-before: 0.12em
-      space-after: 0.12em
+      space-before: 0.15em
+      space-after: 0.15em
 
   # hyperref uses black for internal links; leave links in the text colour.
   # Formula sizes keep the project's optical compensation for the math face.

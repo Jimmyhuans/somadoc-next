@@ -128,7 +128,10 @@ styles:                    # 必填，非空序列
 
 `table:` 整段可省略。`width: justify`（默认）让列按比例铺满版心；
 `width: natural` 让表格保持内容宽，窄于版心时居中，并在每列内加
-`0.5em` 的左右内边距（类似 LaTeX 的 `\tabcolsep`）。
+`0.5em` 的左右内边距（类似 LaTeX 的 `\tabcolsep`）。当自然宽超出
+版心、且没有 Markdown/HTML/Word 的列宽提示时，列宽用注水法分配：
+短列保留自己的内容宽，长文列按共同上限平分剩余，避免一个很长的说明列
+把“status”这样的短列挤到只能断词。
 Markdown 竖线表格的分隔行里，破折号越多那一列越宽；全列破折号数量相同
 表示没有偏好，仍按内容量宽。普通模板在 `justify` 下把提示当版心比例，
 `natural` 下用它把表格加宽（不会把列压到比内容更窄）。
@@ -144,7 +147,9 @@ Markdown 竖线表格的分隔行里，破折号越多那一列越宽；全列�
 续页重画的表头自带左右框。横线上下各留 `1/4em` 的空（ADR-0084），
 表体行保持正常行高；表格整体的 `space-before/space-after` 来自
 `element: table` 规则。左右内边距仍用 `within: cell` + `indent-left/right`
-（ADR-0019）。
+（ADR-0019）。单元格内段落的 `space-before` / `space-after` 计入行高：
+默认 Plex 模板用 `0.15em`，相邻两行因此有 `0.3em`（10pt 时约 3pt）的空隙；
+不写这两个值时保持旧的紧凑行高。
 
 脚注区由引擎留出一条 `1/32em` 分隔线、`1/4em` 间距和 `1.5em` 编号列；
 `footnote:` 只决定编号策略，`element: footnote` 只决定字号、颜色和行距（ADR-0083）。

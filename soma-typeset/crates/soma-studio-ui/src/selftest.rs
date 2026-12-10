@@ -471,6 +471,9 @@ async fn s3(document: &Document, _studio: Studio) -> String {
     let source_before = query(document, "#source-pane")
         .map(|element| width(&element))
         .unwrap_or(0.0);
+    let proof_before = query(document, ".page-slot")
+        .map(|element| width(&element))
+        .unwrap_or(0.0);
     let split_dragged = match query(document, "#split-resizer") {
         Some(resizer) => {
             let rect = resizer.get_bounding_client_rect();
@@ -483,14 +486,18 @@ async fn s3(document: &Document, _studio: Studio) -> String {
                 .map(|element| width(&element))
                 .unwrap_or(0.0)
                 > source_before + 40.0;
+            let proof_after = query(document, ".page-slot")
+                .map(|element| width(&element))
+                .unwrap_or(0.0);
+            let preview_refit = proof_before > 100.0 && proof_after < proof_before - 20.0;
             fire(&resizer, "dblclick");
             TimeoutFuture::new(80).await;
             let reset = query(document, "#source-pane")
                 .map(|element| approx(width(&element), source_before, 3.0))
                 .unwrap_or(false);
-            (dragged, reset)
+            (dragged, preview_refit, reset)
         }
-        None => (false, false),
+        None => (false, false, false),
     };
 
     click_selector(document, "#source-pane [aria-label='关闭源文面板']");
@@ -554,8 +561,8 @@ async fn s3(document: &Document, _studio: Studio) -> String {
         .unwrap_or_default();
 
     let detail = format!(
-        "侧栏 216 {default_ok} · 拖 {dragged_ok}/存 {persisted} · 夹 180..380 {min_ok}/{max_ok} · 复位 {reset_ok} · 折叠 {collapsed}/{expanded} · AI 420 {ai_default} · 拖 {ai_drag_ok} · 夹 320..900 {ai_min_ok}/{ai_max_ok} · 复位 {ai_reset_ok} · 关 0 {ai_closed} ({ai_state}) · 分栏 拖 {:?} 复位 {:?} · 面板 关源文 {source_closed}/重开 {reopened}/关校样 {proof_closed}",
-        split_dragged.0, split_dragged.1
+        "侧栏 216 {default_ok} · 拖 {dragged_ok}/存 {persisted} · 夹 180..380 {min_ok}/{max_ok} · 复位 {reset_ok} · 折叠 {collapsed}/{expanded} · AI 420 {ai_default} · 拖 {ai_drag_ok} · 夹 320..900 {ai_min_ok}/{ai_max_ok} · 复位 {ai_reset_ok} · 关 0 {ai_closed} ({ai_state}) · 分栏 拖 {:?} 预览适配 {:?} 复位 {:?} · 面板 关源文 {source_closed}/重开 {reopened}/关校样 {proof_closed}",
+        split_dragged.0, split_dragged.1, split_dragged.2
     );
     result(
         "S3",
@@ -575,6 +582,7 @@ async fn s3(document: &Document, _studio: Studio) -> String {
             && ai_closed
             && split_dragged.0
             && split_dragged.1
+            && split_dragged.2
             && source_closed
             && reopened
             && proof_closed,

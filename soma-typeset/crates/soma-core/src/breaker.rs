@@ -869,6 +869,12 @@ impl<'a> Shaped<'a> {
         // overrun, which keeps its punctuation inside the block.
         let justified = end_kind == LineEnd::Justified;
         let leading_open = start + 1 < end && self.paragraph.atoms[start].class == PunctClass::Open;
+        // A hanging list marker sits in the margin, not on the text edge.
+        // Its left bearing is not a trim budget: spending it makes the
+        // breaker think the first text column has more room, and the
+        // post-break marker pin then pushes the last box past the right
+        // edge. Skip the left trim on a hanging first line.
+        let hanging_marker = start == 0 && self.paragraph.style.hang.0 > 0;
         if config.params().features.edge_trim && (justified || natural > target || leading_open) {
             let mut c = 0i64;
 
@@ -898,11 +904,14 @@ impl<'a> Shaped<'a> {
             // that edge too. Only 开标点 get the full optical trim here; other
             // first glyphs keep their natural position. A single-atom line
             // still spends the left cap when it would overrun.
-            if start + 1 < end && (justified || (natural <= target && leading_open)) {
+            if !hanging_marker
+                && start + 1 < end
+                && (justified || (natural <= target && leading_open))
+            {
                 trim_left = left_cap as i32;
                 effective -= left_cap;
                 c += left_cap;
-            } else if effective > target {
+            } else if !hanging_marker && effective > target {
                 let excess = effective - target;
                 let c_start = excess.min(left_cap);
                 trim_left = c_start as i32;

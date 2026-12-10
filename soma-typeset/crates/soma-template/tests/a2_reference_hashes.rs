@@ -6,7 +6,8 @@
 //! Plex paragraph/list rhythm and raised H3/H4; ADR-0127 dropped the default
 //! contents page and centred H1; ADR-0128 moved the heading and display-block
 //! rhythm to explicit points; the book template's natural table width keeps
-//! the cell gutter at A5; the book list styles add the outer/item/nested steps.
+//! the cell gutter at A5; the book list styles add the outer/item/nested steps;
+//! ADR-0135 added the Plex cell padding and moved the table allocation.
 
 use soma_template::parse_template;
 
@@ -22,7 +23,7 @@ const BOOK: &str = include_str!(concat!(
 #[test]
 fn reference_templates_keep_their_canonical_hashes() {
     let plex = parse_template(PLEX).expect("plex reference template");
-    assert_eq!(plex.template_hash().0, 15_269_447_154_409_887_406);
+    assert_eq!(plex.template_hash().0, 13_642_221_132_159_166_394);
     assert_eq!(plex.canonical_json().len(), 15_929);
 
     let book = parse_template(BOOK).expect("book reference template");

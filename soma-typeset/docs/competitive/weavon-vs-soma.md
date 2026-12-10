@@ -338,7 +338,7 @@ Weavon 使用 `--pdf-engine=embedded --css docs/competitive/samples/sample-zh.cs
 |---|---:|---:|
 | 页数 | 7（含封面/目录/索引） | 5 |
 | PDF | 约 143 KB | 约 119 KB |
-| 3 次最小值 | 约 39 ms | 约 72 ms |
+| 3 次最小值 | 约 40–50 ms | 约 70–76 ms |
 | 脚注正文页 | 与引用同页 | 文末 endnotes |
 | 索引 | 7 条，stable | 未支持，`[[index:` 字面残留 |
 | 同机 PDF 确定性 | 是 | 是（`SOURCE_DATE_EPOCH=0`） |

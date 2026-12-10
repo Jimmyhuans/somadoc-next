@@ -1502,6 +1502,13 @@ fn natural_table_widths(natural: &[i32], shares: &[u16], measure: i32) -> (Vec<i
     let mut widths: Vec<i32> = natural.iter().map(|width| *width + slack).collect();
     let total: i64 = widths.iter().map(|width| i64::from(*width)).sum();
     if total >= i64::from(measure) {
+        if shares.iter().all(|share| *share == 0) {
+            // Water-filling keeps a narrow status column at its measured
+            // width while a long prose column still gets the remaining
+            // measure. Proportional weights would let one unwrapped prose
+            // cell take almost the whole table and hyphenate "supported".
+            return (waterfill_widths(&widths, measure), measure, 0);
+        }
         return (column_widths(natural, shares, measure), measure, 0);
     }
     let hint_total: u32 = shares.iter().map(|share| u32::from(*share)).sum();
@@ -1521,6 +1528,76 @@ fn natural_table_widths(natural: &[i32], shares: &[u16], measure: i32) -> (Vec<i
         return (column_widths(natural, shares, measure), measure, 0);
     }
     (widths, actual, (measure - actual).max(0) / 2)
+}
+
+/// Distribute a measure over columns by water-filling.
+///
+/// A column whose measured width fits below the common cap keeps that width;
+/// the remaining columns share what is left. This is the table analogue of
+/// "short columns stay short, long columns share the rest": a two-word status
+/// column is not squeezed by a paragraph that happens to be 50 times wider,
+/// and the table still fills the measure exactly.
+fn waterfill_widths(natural: &[i32], measure: i32) -> Vec<i32> {
+    let count = natural.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let measure = measure.max(count as i32);
+    let floor = (measure / (count as i32 * 6)).max(1);
+    let floors = floor.saturating_mul(count as i32);
+    if floors >= measure {
+        return proportional_widths(natural, measure, 1);
+    }
+
+    let mut widths = vec![floor; count];
+    let mut remaining = measure - floors;
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by(|a, b| natural[*a].cmp(&natural[*b]).then(a.cmp(b)));
+
+    for (position, &index) in order.iter().enumerate() {
+        if remaining <= 0 {
+            break;
+        }
+        let active = count - position;
+        let need = (natural[index] - widths[index]).max(0);
+        if need == 0 {
+            continue;
+        }
+        let share = remaining / active as i32;
+        if need <= share {
+            widths[index] += need;
+            remaining -= need;
+        } else {
+            // This and every later column (sorted by natural width) are too
+            // wide for the common cap: split the rest evenly.
+            let share = remaining / active as i32;
+            let mut left = remaining - share * active as i32;
+            for &slot in &order[position..] {
+                widths[slot] += share;
+                if left > 0 {
+                    widths[slot] += 1;
+                    left -= 1;
+                }
+            }
+            remaining = 0;
+            break;
+        }
+    }
+
+    // Only reachable when every column fit below the cap with room to spare;
+    // keep the table filling the measure instead of leaving a gap.
+    if remaining > 0 {
+        let share = remaining / count as i32;
+        let mut left = remaining - share * count as i32;
+        for &index in &order {
+            widths[index] += share;
+            if left > 0 {
+                widths[index] += 1;
+                left -= 1;
+            }
+        }
+    }
+    widths
 }
 
 fn column_widths(natural: &[i32], shares: &[u16], measure: i32) -> Vec<i32> {
@@ -2215,6 +2292,12 @@ impl Builder<'_> {
                             let mut blocks = Vec::new();
                             let mut height = Width::ZERO;
                             for item in cell_items {
+                                // A cell is not on the page flow, so its block
+                                // margins have to be applied here. Ignoring
+                                // them makes a table with one-line cells a
+                                // dense wall: the template's `space-before`
+                                // and `space-after` never reach the row.
+                                height = height + item.before.width;
                                 for mut placed in item.blocks {
                                     placed.kind = BoxKind::TableCell;
                                     placed.x = placed.x
@@ -2237,6 +2320,7 @@ impl Builder<'_> {
                                     );
                                     blocks.push(placed);
                                 }
+                                height = height + item.after.width;
                             }
                             for occupied_row in occupied
                                 .iter_mut()
@@ -5706,6 +5790,22 @@ mod unit {
         // A column with nothing in it still gets a floor.
         let empty = column_widths(&[0, 5000], &[], 9000);
         assert!(empty[0] > 0, "{empty:?}");
+    }
+
+    #[test]
+    fn short_table_columns_keep_their_content_width() {
+        // The first two columns fit below the common cap; the long prose
+        // column takes the rest. A proportional split would give the short
+        // status column a fraction of its word and hyphenate it.
+        let widths = waterfill_widths(&[20_000, 10_000, 200_000], 100_000);
+        assert_eq!(widths, [20_000, 10_000, 70_000]);
+        assert_eq!(widths.iter().sum::<i32>(), 100_000);
+
+        // Rounding still leaves the table exactly on the measure.
+        for measure in [99_999, 100_000, 100_001] {
+            let widths = waterfill_widths(&[13, 17, 193], measure);
+            assert_eq!(widths.iter().sum::<i32>(), measure, "measure {measure}");
+        }
     }
 
     #[test]

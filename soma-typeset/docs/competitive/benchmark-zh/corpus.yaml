@@ -120,6 +120,8 @@ styles:
     declarations:
       first-indent: 0
       align: left
+      space-before: 0.15em
+      space-after: 0.15em
 
   - selector:
       element: blockQuote

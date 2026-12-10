@@ -39,6 +39,63 @@ fn block_text(layout: &soma_layout::PagedLayout, block: &soma_layout::PlacedBloc
     out
 }
 
+const CELL_GAP: &str = r#"
+name: cell-gap
+page:
+  size: custom
+  width: 100mm
+  height: 80mm
+  margin: 4mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.6
+  - selector:
+      element: paragraph
+      within: cell
+    declarations:
+      first-indent: 0
+      space-before: 0.5em
+      space-after: 0.5em
+"#;
+
+#[test]
+fn cell_vertical_margins_reach_the_row_height() {
+    let table = Table::new(
+        NodeMeta::synthesized(),
+        columns(1),
+        vec![
+            Row::new(NodeMeta::synthesized(), false, vec![cell("甲", 1, 1)]),
+            Row::new(NodeMeta::synthesized(), false, vec![cell("乙", 1, 1)]),
+        ],
+    );
+    let doc = document(vec![Block::Table(table)]);
+    let styled = styled(&doc, CELL_GAP);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let blocks: Vec<&soma_layout::PlacedBlock> = layout.pages[0]
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BoxKind::TableCell)
+        .collect();
+    let first = blocks
+        .iter()
+        .find(|block| block_text(&layout, block) == "甲")
+        .expect("first row");
+    let second = blocks
+        .iter()
+        .find(|block| block_text(&layout, block) == "乙")
+        .expect("second row");
+    assert!(
+        second.y.0 > first.y.0 + first.height.0,
+        "a one-line row must leave room below the text: {} vs {} + {}",
+        second.y.0,
+        first.y.0,
+        first.height.0
+    );
+}
+
 #[test]
 fn a_rowspan_cell_covers_its_rows_without_overlap() {
     let tall_text = "跨行内容".repeat(12);

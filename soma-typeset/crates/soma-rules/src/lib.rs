@@ -597,42 +597,70 @@ fn code_pieces(text: &str) -> Vec<String> {
 /// because long identifiers are otherwise unbreakable (D114).
 fn code_segments(piece: &str) -> Vec<&str> {
     let chars: Vec<(usize, char)> = piece.char_indices().collect();
-    let mut segments = Vec::new();
-    let mut start = 0usize;
-    for index in 0..chars.len() {
-        let (offset, character) = chars[index];
-        let end = offset + character.len_utf8();
+    let separator = |index: usize| -> bool {
+        let (_, character) = chars[index];
         let Some((_, next)) = chars.get(index + 1) else {
-            break;
+            return false;
         };
         if next.is_whitespace() {
-            continue;
+            return false;
         }
         let previous = index.checked_sub(1).map(|previous| chars[previous].1);
-        let split = match character {
-            '-' | '/' | '_' => true,
-            '.' => {
-                previous.is_some_and(|previous| previous.is_ascii_alphanumeric())
-                    && next.is_ascii_alphanumeric()
-                    && !(previous.is_some_and(|previous| previous.is_ascii_digit())
-                        && next.is_ascii_digit())
-            }
-            _ => {
-                (next.is_ascii_uppercase()
-                    && (character.is_ascii_lowercase() || character.is_ascii_digit()))
-                    || (character.is_ascii_uppercase()
-                        && next.is_ascii_uppercase()
-                        && chars
-                            .get(index + 2)
-                            .is_some_and(|(_, lower)| lower.is_ascii_lowercase()))
-            }
-        };
-        if split {
-            segments.push(&piece[start..end]);
+        matches!(character, '-' | '/' | '_')
+            || (character == '.'
+                && previous.is_some_and(|previous| previous.is_ascii_alphanumeric())
+                && next.is_ascii_alphanumeric()
+                && !(previous.is_some_and(|previous| previous.is_ascii_digit())
+                    && next.is_ascii_digit()))
+    };
+
+    // First cut at separators. A separator is a natural seam even in a short
+    // identifier (`path/to`, `well-known`).
+    let mut ranges = Vec::new();
+    let mut start = 0usize;
+    for (index, &(offset, character)) in chars.iter().enumerate() {
+        if separator(index) {
+            let end = offset + character.len_utf8();
+            ranges.push((start, end));
             start = end;
         }
     }
-    segments.push(&piece[start..]);
+    ranges.push((start, piece.len()));
+
+    let mut segments = Vec::new();
+    for (from, to) in ranges {
+        let segment = &piece[from..to];
+        if segment.chars().count() <= CODE_INTRUSIVE_MIN_CHARS {
+            segments.push(segment);
+            continue;
+        }
+        // Only a long identifier gets camelCase seams. Cutting `RawBlock`
+        // into `Raw` + `Block` lets a line end inside a short identifier while
+        // a slash seam right after it would have been the better break.
+        let mut seam = from;
+        for index in 0..chars.len() {
+            let (offset, character) = chars[index];
+            if offset < from || offset >= to {
+                continue;
+            }
+            let Some((_, next)) = chars.get(index + 1) else {
+                break;
+            };
+            let camel = (next.is_ascii_uppercase()
+                && (character.is_ascii_lowercase() || character.is_ascii_digit()))
+                || (character.is_ascii_uppercase()
+                    && next.is_ascii_uppercase()
+                    && chars
+                        .get(index + 2)
+                        .is_some_and(|(_, lower)| lower.is_ascii_lowercase()));
+            if camel {
+                let end = offset + character.len_utf8();
+                segments.push(&piece[seam..end]);
+                seam = end;
+            }
+        }
+        segments.push(&piece[seam..to]);
+    }
     segments
 }
 

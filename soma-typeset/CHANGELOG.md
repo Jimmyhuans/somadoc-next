@@ -2,6 +2,20 @@
 
 ## Unreleased — 2026-12-10
 
+- Table columns now water-fill: a short status column keeps its measured
+  width while a long prose column shares the remainder, instead of the prose
+  column taking almost the whole measure and hyphenating `supported`
+  (ADR-0135). Cell block margins are counted in the row height, and the Plex
+  template gives cells 0.15 em of vertical padding (0.3 em between rows).
+- A hanging list marker no longer spends its left bearing as a line-edge trim:
+  the first text line now ends on the measure instead of 1–3 pt past it. Short
+  camelCase identifiers in inline code stay whole (`RawBlock/RawInline`), while
+  long identifiers still get fallback seams (ADR-0135).
+- The Studio proof recomputes its fit zoom when the source/proof splitter or a
+  pane visibility toggles; S3 checks that a drag narrows the page slot.
+- The CLI reflows `docs/capabilities.md` in two pages with intact columns; the
+  Plex reference-template hash moves with the cell padding.
+
 - PDF TrueType subsets now compact glyph ids and carry a `CIDToGIDMap` stream
   (ADR-0132 follow-up). The Plex comparison sample drops from 276 KB to
   184 KB and `pdffonts` marks every face as `sub=yes`.

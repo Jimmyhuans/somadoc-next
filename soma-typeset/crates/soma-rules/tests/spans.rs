@@ -176,6 +176,23 @@ fn inline_code_never_breaks_before_a_separator() {
 }
 
 #[test]
+fn a_short_identifier_keeps_its_camel_hump_whole() {
+    let paragraph = paragraph_from_spans(
+        &[InlineSpan::code("RawBlock/RawInline", StyleId(1))],
+        style(),
+    )
+    .expect("paragraph");
+    let texts: Vec<&str> = paragraph
+        .atoms
+        .iter()
+        .map(|atom| atom.text.as_str())
+        .collect();
+    assert_eq!(texts, ["RawBlock/", "RawInline"]);
+    assert_eq!(paragraph.boundaries[0].breakable, Breakability::Allowed);
+    assert_eq!(paragraph.boundaries[0].penalty, 3_000);
+}
+
+#[test]
 fn camel_case_seams_are_priced_word_breaks() {
     let paragraph = paragraph_from_spans(
         &[InlineSpan::code("someVeryLongIdentifier", StyleId(1))],

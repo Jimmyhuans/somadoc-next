@@ -60,6 +60,9 @@ pub fn ProofPane() -> impl IntoView {
         let _ = studio.sidebar_open.get();
         let _ = studio.ai_width.get();
         let _ = studio.ai_open.get();
+        let _ = studio.split.get();
+        let _ = studio.source_open.get();
+        let _ = studio.proof_open.get();
         if !studio.fit.get_untracked() {
             return;
         }

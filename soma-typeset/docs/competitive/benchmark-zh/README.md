@@ -60,9 +60,10 @@ Weavon 用 `weavon.css` 跑同一批源文件；它没有 canonical 行结果，
 产物：`target/benchmark-zh/corpus-report.md`、`corpus-report.csv`，每份文档的
 PDF/JSON 在 `target/benchmark-zh/corpus/`。
 
-最近一次结果（2026-12-10，25 份文档）：SOMA 667 行 / 38 页，短末行 33 处、
-≤4 字末行 16 处，overfull 与 emergency 均为 0，索引 10 条稳定，所有文档同机重跑
-一致；Weavon 42 页、1.8 MB。数字随语料和模板变化，不要当作固定阈值。
+最近一次结果（2026-12-10，25 份文档）：SOMA 667 行 / 39 页，短末行 33 处、
+≤4 字末行 16 处，overfull 与 emergency 均为 0，索引 10 条稳定，表宽占比 p50
+均值 544‰，所有文档同机重跑一致；Weavon 42 页、1.8 MB。数字随语料和模板变化，
+不要当作固定阈值。
 
 ## 边界
 
