@@ -2,6 +2,15 @@
 
 ## Unreleased — 2026-12-10
 
+- A straight ASCII quote now gets an opening or closing `PunctClass` from its
+  neighbours and the current quote run, carried across inline spans. A closing
+  `'`/`"` is forbidden at a line head like `’`/`”`; word-internal apostrophes
+  (`don't`, `O'Reilly`) stay inside the Latin run. `rulesVersion` 6 (ADR-0138).
+- The Plex default body moves from 1.44 to 1.5 (10 pt on 15 pt) so Chinese
+  paragraphs get more air; table cells move to 1.45 so `capabilities.md` keeps
+  its two pages. Plex stays 9 pages and the code sample 3; the template hash
+  moves (ADR-0138).
+
 - Code blocks can draw the fence's language tag in the panel's top-right
   corner (`codeBlock { code-label: true }`, `element: codeLabel`); Plex uses
   7.5 pt uppercase mono with 0.08 em tracking. The tag is a normal text line,

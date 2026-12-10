@@ -27,7 +27,7 @@ soma --version
 |---|---|
 | `--input`, `-i` | Source document. `-` reads stdin (requires `--from`); a directory processes all supported files non-recursively and requires `--out <dir>`. Extension picks the frontend: `.md`, `.html`, `.tex`, `.docx`, or `.json` (Pandoc AST). |
 | `--from` | Input format override for stdin or when the extension is absent: `md`, `html`, `tex`, `docx`, or `pandoc-json` (`json` is accepted as an alias). |
-| `--template`, `-t` | Pure-YAML template. Omitted: the built-in Plex reference — A4, 25.4 mm margins, IBM Plex Sans SC 10 pt on a 14.4 pt baseline, no paragraph indent, a 20 pt paragraph skip, natural-width three-rule tables, a cover when metadata exists, a TOC when headings exist, and the Rust-book code panel (ADR-0088). The former LaTeX `article` default is archived as `examples/templates/latex-article.yaml`. |
+| `--template`, `-t` | Pure-YAML template. Omitted: the built-in Plex reference — A4, 25.4 mm margins, IBM Plex Sans SC 10 pt on a 15 pt baseline, no paragraph indent, a 14 pt paragraph skip, natural-width three-rule tables, a cover when metadata exists, a TOC when headings exist, and the Rust-book code panel (ADR-0088). The former LaTeX `article` default is archived as `examples/templates/latex-article.yaml`. |
 | `--engine` | `soma.engine/1` file. Omitted: `latex-v1` defaults (`tolerance=1260`, ragged last line; ADR-0069). |
 | `--format`, `-f` | `html` (default), `svg`, `json` (canonical page result), or `pdf`. |
 | `--font-fallback` | Optional rescue face for glyphs `--font` lacks. Layout must have measured it: add a `fallback:` face to the metrics table (`tools/metrics-gen --face fallback:normal:<file>`). Without it, missing glyphs render as `.notdef`. |

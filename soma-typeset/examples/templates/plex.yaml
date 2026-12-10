@@ -74,14 +74,16 @@ syntax:
   literal: "#b21e00"
 
 styles:
-  # \setmainfont{IBM Plex Sans SC} + \linespread{1.2} over article's 12pt
-  # baseline: 10pt text on a 14.4pt baseline. `family: sans` selects the
-  # second face group, so pass --font-sans/--font-sans-bold on the CLI.
+  # \setmainfont{IBM Plex Sans SC} over article's 12pt baseline. The
+  # reference's \linespread{1.2} gives 14.4pt, which reads tight for Chinese
+  # paragraphs; 1.5 (15pt) keeps the LaTeX page skeleton and adds the leading
+  # Chinese text needs (ADR-0138). `family: sans` selects the second face
+  # group, so pass --font-sans/--font-sans-bold on the CLI.
   - selector:
       element: document
     declarations:
       font-size: 10pt
-      line-height: 1.44
+      line-height: 1.5
       align: justify
       family: sans
 
@@ -337,16 +339,17 @@ styles:
       space-before: 0pt
       space-after: 14pt
 
-  # Cells breathe: a 1.5 line height and a 0.15 em symmetric pad keep a dense
+  # Cells breathe: a 1.45 line height and a 0.15 em symmetric pad keep a dense
   # capability matrix readable without changing the table's width. Two
-  # adjacent rows meet at 0.3 em, about three points at 10 pt.
+  # adjacent rows meet at 0.3 em, about three points at 10 pt. The 1.45 keeps
+  # capabilities at two pages after the body moved to 1.5 (ADR-0138).
   - selector:
       element: paragraph
       within: cell
     declarations:
       first-indent: 0
       align: left
-      line-height: 1.5
+      line-height: 1.45
       space-before: 0.15em
       space-after: 0.15em
 

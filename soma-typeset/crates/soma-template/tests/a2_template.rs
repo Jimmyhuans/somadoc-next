@@ -695,7 +695,7 @@ fn plex_reference_template_matches_the_pandoc_design() {
     assert_eq!(
         declaration("document", None, Property::LineHeight),
         Some(&PropertyValue::LineHeight(LineHeightSpec::Multiple(
-            Rational::new(36, 25).expect("1.44")
+            Rational::new(3, 2).expect("1.5")
         )))
     );
     assert_eq!(

@@ -700,6 +700,13 @@ struct Builder<'a> {
     /// Decorations and link of the span currently being pushed.
     decor: Decorations,
     link: Option<&'a str>,
+    /// Last source character across span boundaries, for straight-quote
+    /// orientation. `None` at the paragraph start and after a marker sentinel.
+    last_char: Option<char>,
+    /// Whether the current straight single/double quote run is open. Used only
+    /// when the neighbour characters are ambiguous (`说'子建'`).
+    single_quote_open: bool,
+    double_quote_open: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -739,6 +746,9 @@ impl<'a> Builder<'a> {
             join: Join::Normal,
             decor: Decorations::NONE,
             link: None,
+            last_char: None,
+            single_quote_open: false,
+            double_quote_open: false,
         }
     }
 
@@ -784,27 +794,34 @@ impl<'a> Builder<'a> {
 
         while index < chars.len() {
             let current = chars[index];
+            let previous = if index == 0 {
+                self.last_char
+            } else {
+                chars.get(index - 1).copied()
+            };
+            let next = chars.get(index + 1).copied();
 
             if current == LIST_MARKER_SEPARATOR {
                 self.join = Join::MarkerSpace;
+                // The marker is structural; a quote after it starts a new
+                // context, not a quote continuation.
+                self.last_char = None;
                 index += 1;
                 continue;
             }
 
             if current.is_whitespace() {
                 self.space();
+                self.last_char = Some(current);
                 index += 1;
                 continue;
             }
 
+            let class = self.class_of(current, previous, next);
+
             match char_kind(current) {
                 CharKind::Cjk => {
-                    self.push_atom(
-                        single_char(current),
-                        AtomKind::Cjk,
-                        punct_class(current),
-                        style_id,
-                    );
+                    self.push_atom(single_char(current), AtomKind::Cjk, class, style_id);
                     index += 1;
                 }
                 CharKind::Digit => {
@@ -849,18 +866,30 @@ impl<'a> Builder<'a> {
                 }
                 CharKind::Other => {
                     let separated = matches!(current, '-' | '/');
-                    self.push_atom(
-                        single_char(current),
-                        AtomKind::Other,
-                        punct_class(current),
-                        style_id,
-                    );
+                    self.push_atom(single_char(current), AtomKind::Other, class, style_id);
                     if separated {
                         self.join = Join::WordBreak;
                     }
                     index += 1;
                 }
             }
+            self.last_char = chars.get(index.saturating_sub(1)).copied();
+        }
+    }
+
+    /// Classify a character for line-start/line-end rules. Curly quotes and
+    /// punctuation keep their fixed classes; straight `'`/`"` need their
+    /// orientation inferred from the neighbours and the current quote run.
+    fn class_of(
+        &mut self,
+        current: char,
+        previous: Option<char>,
+        next: Option<char>,
+    ) -> PunctClass {
+        match current {
+            '\'' => quote_class(previous, next, &mut self.single_quote_open),
+            '"' => quote_class(previous, next, &mut self.double_quote_open),
+            _ => punct_class(current),
         }
     }
 
@@ -1306,6 +1335,44 @@ pub fn punct_class(c: char) -> PunctClass {
         '…' | '—' | '–' | '·' => PunctClass::Dash,
         _ => PunctClass::None,
     }
+}
+
+/// Orient a straight ASCII quote from its neighbours.
+///
+/// A straight quote has no fixed side. `他说'子建'，` is unambiguous at the
+/// closing quote (previous word, next comma) but ambiguous in the middle; the
+/// run state alternates there. The classification is what keeps a closing
+/// quote off a line head; the glyph itself is left untouched.
+fn quote_class(previous: Option<char>, next: Option<char>, open: &mut bool) -> PunctClass {
+    let previous_open = previous
+        .map(|c| c.is_whitespace() || punct_class(c) == PunctClass::Open)
+        .unwrap_or(true);
+    let next_close = next
+        .map(|c| {
+            c.is_whitespace()
+                || matches!(
+                    punct_class(c),
+                    PunctClass::Close | PunctClass::Middle | PunctClass::Dash
+                )
+        })
+        .unwrap_or(true);
+    let previous_word = previous.is_some_and(is_word_char);
+    let next_word = next.is_some_and(is_word_char);
+
+    if previous_open && next_word {
+        *open = true;
+        PunctClass::Open
+    } else if (next_close && previous_word) || *open {
+        *open = false;
+        PunctClass::Close
+    } else {
+        *open = true;
+        PunctClass::Open
+    }
+}
+
+fn is_word_char(c: char) -> bool {
+    is_cjk(c) || c.is_alphanumeric() || c == '_'
 }
 
 /// CJK ranges covered by the first-pass segmenter. This is a coarse script

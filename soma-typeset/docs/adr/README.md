@@ -155,6 +155,7 @@ only).
 | [0135](0135-table-and-hanging-marker-box-model.md) | Water-fill natural table columns, count cell margins in row height, skip left trim on hanging first lines, and refit proof on splitter drag | Accepted |
 | [0136](0136-plex-title-and-list-rhythm.md) | Give the Plex H1 28 pt above/below and list items 0.2 em before, so a title and a list read as separate units | Accepted |
 | [0137](0137-plex-default-template-design.md) | Plex v3: 16/13/11.5/10.5 heading scale, 42/28/22/18 rhythm, 20pt title role, `rule-width`, bottom cover colophon, table header role and source column alignment, CJK emphasis dots | Accepted |
+| [0138](0138-straight-quote-orientation-and-line-height.md) | Straight `'`/`"` get an orientation from neighbours and run state, so closing quotes stay off a line head; Plex body leading 1.44 → 1.5 with table cells at 1.45; `rulesVersion` 6 | Accepted |
 
 ## Rules
 

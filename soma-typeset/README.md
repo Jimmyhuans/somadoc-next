@@ -226,7 +226,7 @@ font APIs. Clean-room provenance is in [`PROVENANCE.md`](PROVENANCE.md).
   (MATH constants, vertical variants and per-glyph ink).
 - Plex reference defaults (ADR-0088): without `--template` the CLI uses the
   pandoc `soma.latex` page design — A4, 25.4 mm margins, IBM Plex Sans SC
-  10 pt on a 14.4 pt baseline, zero paragraph indent, a 20 pt paragraph skip,
+  10 pt on a 15 pt baseline, zero paragraph indent, a 14 pt paragraph skip,
   natural-width booktabs tables, a cover from metadata, a TOC from headings,
   and the Rust-book code panel. The former LaTeX `article` default is
   archived as `examples/templates/latex-article.yaml`; without `--engine` the
@@ -270,8 +270,8 @@ font APIs. Clean-room provenance is in [`PROVENANCE.md`](PROVENANCE.md).
   native `<ruby>`).
 - Reference page design (`examples/templates/plex.yaml`, ADR-0081/0088): a
   pure-YAML transcription of pandoc's `soma.latex` — A4 with one-inch margins,
-  IBM Plex Sans SC at 10pt on a 1.44 baseline, zero first-line indent with a
-  20pt paragraph skip, article-sized headings, italic quotations, booktabs
+  IBM Plex Sans SC at 10pt on a 1.5 baseline, zero first-line indent with a
+  14pt paragraph skip, article-sized headings, italic quotations, booktabs
   three-rule tables and a pinyin index. It is also the built-in template.
   `scripts/plex.sh` resolves the system fonts (they are not redistributed),
   measures the body, mono and math faces with `tools/metrics-gen`, and renders

@@ -332,7 +332,7 @@ pub struct ParamError {
   "modelVersion": 7,
   "preset": "default-v1",
   "metricsVersion": 2,
-  "rulesVersion": 5,
+  "rulesVersion": 6,
   "paramHash": "9f2c..."
 }
 ```
@@ -502,7 +502,8 @@ pub struct EvalParams {
 > 短行阈值都与 `default-v1` 相同，便于对照。`book-v1`（ADR-0106）在
 > `publish-v1` 上只把 `short_last_threshold` 提到 3em，用于中文书籍样张；
 > 自 ADR-0112 起同一个短行项也计非末行的孤字行。
-> `rules_version = 5` 对应 ADR-0126（全角标点空格清洗、CJK 词内断点惩罚、
+> `rules_version = 6` 对应 ADR-0138（直引号按邻字与引用串定向，闭引号禁止行首）；
+> 5 对应 ADR-0126（全角标点空格清洗、CJK 词内断点惩罚、
 > 短括号组/缩写术语惩罚）；4 对应 ADR-0125（标点 shrink reserve）；3 对应
 > ADR-0124（相邻标点 pair gap、trim 按边计数、移除 `PAIR_TRIM`）；2 对应
 > ADR-0111/0112（代码分段、分隔符 penalty 与短行口径）；初值是 ADR-0023 的
