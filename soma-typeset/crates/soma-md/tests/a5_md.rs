@@ -110,6 +110,43 @@ fn parses_lists_and_quotes() {
 }
 
 #[test]
+fn a_blank_quote_line_starts_a_new_paragraph() {
+    let document = parse_markdown(
+        "> 世人都晓神仙好，惟有功名忘不了。\n>\n> 古今将相在何方？荒冢一堆草没了。\n",
+    );
+    document.validate().expect("valid DocIR");
+
+    let quote = match &document.blocks[0] {
+        Block::BlockQuote(quote) => quote,
+        other => panic!("expected a block quote, got {other:?}"),
+    };
+    assert_eq!(quote.blocks.len(), 2, "one stanza per blank quote line");
+    for block in &quote.blocks {
+        assert!(matches!(block, Block::Paragraph(_)));
+    }
+}
+
+#[test]
+fn a_hard_break_inside_a_quote_stays_one_paragraph() {
+    let document = parse_markdown("> 第一行。  \n> 第二行。\n");
+    document.validate().expect("valid DocIR");
+
+    let quote = match &document.blocks[0] {
+        Block::BlockQuote(quote) => quote,
+        other => panic!("expected a block quote, got {other:?}"),
+    };
+    assert_eq!(quote.blocks.len(), 1);
+    let paragraph = match &quote.blocks[0] {
+        Block::Paragraph(paragraph) => paragraph,
+        other => panic!("expected a paragraph, got {other:?}"),
+    };
+    assert!(paragraph
+        .inlines
+        .iter()
+        .any(|inline| matches!(inline, Inline::LineBreak(_))));
+}
+
+#[test]
 fn parses_ordered_lists_with_start() {
     let document = parse_markdown("3. 第三\n4. 第四\n");
     match &document.blocks[0] {

@@ -303,26 +303,60 @@ pub fn parse_markdown_with_meta(source: &str, meta: DocumentMeta) -> Document {
         }
 
         if text.starts_with('>') {
-            let mut parts: Vec<String> = Vec::new();
-            let start = line.offset;
-            let mut end = line.offset + line.text.len() as u32;
+            let quote_start = line.offset;
+            let mut quote_end = line.offset + line.text.len() as u32;
+            let mut quote_blocks: Vec<Block> = Vec::new();
+            let mut body = String::new();
+            let mut body_start = line.offset;
+            let mut body_end = body_start;
+            let mut previous_hard = false;
+
             while index < lines.len() {
                 let candidate = lines[index].text.trim_start();
                 if !candidate.starts_with('>') {
                     break;
                 }
-                parts.push(candidate.trim_start_matches('>').trim_start().into());
-                end = lines[index].offset + lines[index].text.len() as u32;
+                let content = candidate.trim_start_matches('>').trim_start();
+                quote_end = lines[index].offset + lines[index].text.len() as u32;
+
+                // A blank quote line is a paragraph break, not more text: the
+                // block quote is a container, and `>` on its own ends the
+                // current stanza exactly as a blank line does outside it.
+                if content.trim().is_empty() {
+                    if !body.is_empty() {
+                        quote_blocks.push(quote_paragraph(&body, body_start, body_end));
+                        body.clear();
+                    }
+                    previous_hard = false;
+                    index += 1;
+                    continue;
+                }
+
+                if body.is_empty() {
+                    body_start =
+                        lines[index].offset + (lines[index].text.len() - content.len()) as u32;
+                } else {
+                    body.push(if previous_hard { '\n' } else { ' ' });
+                }
+                let hard = ends_with_hard_break(content);
+                body.push_str(&strip_hard_break(content));
+                previous_hard = hard;
+                body_end = lines[index].offset + lines[index].text.len() as u32;
                 index += 1;
             }
-            let joined = parts.join(" ");
-            let paragraph = Paragraph::new(
-                NodeMeta::at(SourceSpan::at(SourceId(1), start, end)),
-                parse_inlines(&joined, start),
-            );
+
+            if !body.is_empty() {
+                quote_blocks.push(quote_paragraph(&body, body_start, body_end));
+            }
+            if quote_blocks.is_empty() {
+                quote_blocks.push(Block::Paragraph(Paragraph::new(
+                    NodeMeta::at(SourceSpan::at(SourceId(1), quote_start, quote_end)),
+                    Vec::new(),
+                )));
+            }
             blocks.push(Block::BlockQuote(BlockQuote::new(
-                NodeMeta::at(SourceSpan::at(SourceId(1), start, end)),
-                vec![Block::Paragraph(paragraph)],
+                NodeMeta::at(SourceSpan::at(SourceId(1), quote_start, quote_end)),
+                quote_blocks,
             )));
             continue;
         }
@@ -404,6 +438,13 @@ pub fn parse_markdown_with_meta(source: &str, meta: DocumentMeta) -> Document {
     document.mark_title_heading();
     document.renumber();
     document
+}
+
+fn quote_paragraph(body: &str, start: u32, end: u32) -> Block {
+    Block::Paragraph(Paragraph::new(
+        NodeMeta::at(SourceSpan::at(SourceId(1), start, end)),
+        parse_inlines(body, start),
+    ))
 }
 
 // ---------------------------------------------------------------------------

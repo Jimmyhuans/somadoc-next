@@ -29,7 +29,7 @@
 | `diagram_fence` | supported | `mermaid`（flowchart / stateDiagram-v2）、`dot`、`xmind` 围栏，以及无标记但首行是 `flowchart`/`stateDiagram-v2`/`digraph` 的围栏 → `Diagram`；`text`/`plain` 围栏保持代码（ADR-0102、ADR-0131） |
 | `list_unordered` | supported | `-`/`*`/`+`，只支持平铺列表 |
 | `list_ordered` | supported | `1.` / `1)`，保留起始编号 |
-| `blockquote` | supported | `>` 行合并为一个 `BlockQuote` 段落 |
+| `blockquote` | supported | `>` 行解析为 `BlockQuote`；空 `>` 行分段，硬换行保留在同一段 |
 | `thematic_break` | supported | `---`/`***`/`___` → `ThematicBreak` |
 | `footnote_def` | supported | `[^label]: text` → `FootnoteDef` |
 | `footnote_ref` | supported | `[^label]` → `FootnoteRef` |

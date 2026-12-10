@@ -148,7 +148,7 @@ pub const RULES: &[RuleInfo] = &[
     RuleInfo {
         id: "punct.text.gap",
         status: RuleStatus::ParamOnly,
-        source: "clreq line adjustment; punctuation-to-text target, ratio Tbd",
+        source: "clreq §6.3; blank side keeps 1/3em, ink side 1/16em, ratio Tbd",
     },
     RuleInfo {
         id: "punct.shrink",
@@ -215,24 +215,53 @@ pub const PAIR_CAP_HALF: Width = Width::from_em_frac(1, 8);
 pub const PAIR_CAP_TIGHT_FULL: Width = Width::from_em_frac(1, 4);
 pub const PAIR_CAP_TIGHT_HALF: Width = Width::from_em_frac(1, 8);
 
-/// Fixed ink gap between a punctuation mark and adjacent text.
+/// Fixed ink gap on either side of a punctuation mark.
 ///
-/// `pair_gap` handles two marks set against each other; this target covers the
-/// far more common mark–text boundary (a comma before the next Han character,
-/// a closing quote before the next phrase). Applying it to every mark makes
-/// the compressed width part of the paragraph before breaking, so the K-P
-/// solver evaluates the line as a whole instead of trimming only the mark that
-/// happens to land on the edge. The released width is ordinary glue and is
-/// re-distributed by justification.
-pub const PUNCT_TEXT_TARGET_FULL: Width = Width::from_em_frac(1, 4);
-pub const PUNCT_TEXT_TARGET_HALF: Width = Width::from_em_frac(1, 8);
+/// A mark is not symmetric: `“（《` carry their ink on the right and their
+/// blank on the left; `”）》` and `，。？！：；、` carry it on the left and
+/// leave the blank on the right. The blank side faces the neighbouring text
+/// with a breathing gap; the ink side stays tight, so a quoted phrase reads as
+/// one group and a comma visibly belongs to the clause before it. A mark set
+/// against another mark keeps the pair target instead (ADR-0124).
+pub const PUNCT_TEXT_BREATHE_FULL: Width = Width::from_em_frac(1, 4);
+pub const PUNCT_TEXT_BREATHE_HALF: Width = Width::from_em_frac(1, 6);
+pub const PUNCT_TEXT_TIGHT_FULL: Width = Width::from_em_frac(1, 16);
+pub const PUNCT_TEXT_TIGHT_HALF: Width = Width::from_em_frac(1, 32);
 
-pub fn punct_text_gap(full_width: bool) -> (Width, Width) {
-    if full_width {
-        (PUNCT_TEXT_TARGET_FULL, PAIR_CAP_FULL)
-    } else {
-        (PUNCT_TEXT_TARGET_HALF, PAIR_CAP_HALF)
+/// Where a mark keeps its blank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlankSide {
+    Left,
+    Right,
+    None,
+}
+
+pub fn blank_side(class: PunctClass) -> BlankSide {
+    match class {
+        PunctClass::Open => BlankSide::Left,
+        PunctClass::Close | PunctClass::Middle => BlankSide::Right,
+        PunctClass::Dash | PunctClass::None => BlankSide::None,
     }
+}
+
+pub fn punct_text_gap(full_width: bool, blank: bool) -> (Width, Width) {
+    let target = if full_width {
+        if blank {
+            PUNCT_TEXT_BREATHE_FULL
+        } else {
+            PUNCT_TEXT_TIGHT_FULL
+        }
+    } else if blank {
+        PUNCT_TEXT_BREATHE_HALF
+    } else {
+        PUNCT_TEXT_TIGHT_HALF
+    };
+    let cap = if full_width {
+        PAIR_CAP_FULL
+    } else {
+        PAIR_CAP_HALF
+    };
+    (target, cap)
 }
 
 /// Extra shrink a punctuation-adjacent boundary may take when a line is

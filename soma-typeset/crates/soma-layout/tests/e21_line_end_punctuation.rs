@@ -64,11 +64,13 @@ fn trimming_makes_the_line_looser_by_the_bearing() {
     // Two runs of the same paragraph with the same breakpoints: the one that
     // pays for the bearing must stretch the remaining glue further.
     let block = first_block(&mixed_text(), BOOK);
+    // A very full line can trim its trailing bearing and still squeeze; this
+    // test is about the underfull case, where the trim adds stretch.
     let hung = block
         .lines
         .iter()
-        .find(|placed| placed.line.trim_right.0 > 0)
-        .expect("a trimmed line");
+        .find(|placed| placed.line.trim_right.0 > 0 && placed.line.adjustment > 0)
+        .expect("an underfull trimmed line");
 
     assert!(
         hung.line.adjustment > 0,

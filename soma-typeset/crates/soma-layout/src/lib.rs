@@ -42,9 +42,9 @@ use soma_core::{
 use soma_doc::{Block, CellAlign, Document, Inline, NodeId};
 pub use soma_rules::LIST_MARKER_GAP;
 use soma_rules::{
-    is_full_width_punct, pair_gap, paragraph_from_code_line, paragraph_from_spans,
-    paragraph_from_text, punct_shrink_budget, punct_text_gap, InlineSpan, RuleError, SpanKind,
-    LIST_MARKER_SEPARATOR,
+    blank_side, is_full_width_punct, pair_gap, paragraph_from_code_line, paragraph_from_spans,
+    paragraph_from_text, punct_shrink_budget, punct_text_gap, BlankSide, InlineSpan, RuleError,
+    SpanKind, LIST_MARKER_SEPARATOR,
 };
 use soma_template::{ComputedStyle, ResolvedPage, StyledDoc};
 
@@ -5515,11 +5515,16 @@ fn apply_punctuation_spacing(
                 pair_squeeze = (gap - target).clamp(0, cap);
             }
         } else if left_punct || right_punct {
-            // A mark against text keeps the same optical gap as a mark against
-            // a mark. This is the line-wide squeeze: every mark contributes
-            // its bearing to the paragraph's natural width before the breaker
+            // The blank side of the mark faces text; the ink side stays tight.
+            // This is the line-wide squeeze: every mark contributes its
+            // bearing to the paragraph's natural width before the breaker
             // sees it, not only the one that lands on the line edge.
-            let (target, cap) = punct_text_gap(full_width);
+            let blank = if left_punct {
+                blank_side(left.class) == BlankSide::Right
+            } else {
+                blank_side(right.class) == BlankSide::Left
+            };
+            let (target, cap) = punct_text_gap(full_width, blank);
             let target = scale_units(target.0, size);
             let cap = scale_units(cap.0, size).max(0);
             pair_squeeze = (gap - target).clamp(0, cap);
@@ -5902,9 +5907,19 @@ mod unit {
         let mut mixed = paragraph_from_text("中，中", style, StyleId(0)).expect("paragraph");
         apply_punctuation_spacing(&mut mixed, &SyntheticMetrics::default(), |_| 4096);
         assert_eq!(
+            mixed.boundaries[0].pair_squeeze,
+            Width::from_em_frac(7, 16),
+            "the comma hugs the character before it"
+        );
+        assert_eq!(
             mixed.boundaries[0].glue.shrink,
+            Width::ZERO,
+            "the tight side is already at its minimum ink gap"
+        );
+        assert_eq!(
+            mixed.boundaries[1].glue.shrink,
             Width::from_em_frac(1, 8),
-            "a full-width comma next to a Han character gets the full reserve"
+            "the blank side keeps the full emergency reserve"
         );
     }
 
@@ -6025,19 +6040,25 @@ mod unit {
     }
 
     #[test]
-    fn punctuation_text_boundaries_carry_a_fixed_quarter_em_squeeze() {
+    fn punctuation_text_boundaries_keep_the_blank_on_one_side() {
         let style = justified_style(Width::from_em(20));
-        let mut paragraph =
-            paragraph_from_text("字，字。字", style, StyleId(0)).expect("paragraph");
-        apply_punctuation_spacing(&mut paragraph, &SyntheticMetrics::default(), |_| 4096);
+        let breathe = 2048 - Width::from_em_frac(1, 4).0;
+        let tight = 2048 - Width::from_em_frac(1, 16).0;
 
-        let quarter = Width::from_em_frac(1, 4);
-        assert_eq!(paragraph.atoms[1].class, PunctClass::Middle);
-        // A full-width middle mark gives up a quarter em on each side, so the
-        // mark turns a half-em advance into a half-em of ink and gaps.
-        for boundary in &paragraph.boundaries {
-            assert_eq!(boundary.pair_squeeze, quarter);
-        }
+        let mut quote = paragraph_from_text("字“字”字", style, StyleId(0)).expect("paragraph");
+        apply_punctuation_spacing(&mut quote, &SyntheticMetrics::default(), |_| 4096);
+        // Outside the quotation: a third of an em of air. Inside: the ink
+        // already meets the enclosed text, so the tight side needs no squeeze.
+        assert_eq!(quote.boundaries[0].pair_squeeze, Width(breathe));
+        assert_eq!(quote.boundaries[1].pair_squeeze, Width::ZERO);
+        assert_eq!(quote.boundaries[2].pair_squeeze, Width::ZERO);
+        assert_eq!(quote.boundaries[3].pair_squeeze, Width(breathe));
+
+        let mut comma = paragraph_from_text("字，字", style, StyleId(0)).expect("paragraph");
+        apply_punctuation_spacing(&mut comma, &SyntheticMetrics::default(), |_| 4096);
+        // The comma hugs the clause before it and leaves the blank after.
+        assert_eq!(comma.boundaries[0].pair_squeeze, Width(tight));
+        assert_eq!(comma.boundaries[1].pair_squeeze, Width(breathe));
     }
 
     #[test]

@@ -392,4 +392,7 @@ fn svg_bytes_are_a_visual_regression_lock() {
 /// 2026-12-10: punctuation–text boundaries target a quarter-em ink gap and
 /// join the line's natural width before breaking; the fixture's boxes and
 /// possibly its breaks move (ADR-0139).
-const GOLDEN_SVG_HASH: u64 = 3887125301397091371;
+/// 2026-12-10: the gap is directional now — a mark keeps its blank on the
+/// outside of a quote or after a middle mark, and its ink side tight.
+/// The fixture's punctuation boxes move again (ADR-0140).
+const GOLDEN_SVG_HASH: u64 = 16641130277272262147;

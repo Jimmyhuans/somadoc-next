@@ -157,6 +157,8 @@ only).
 | [0137](0137-plex-default-template-design.md) | Plex v3: 16/13/11.5/10.5 heading scale, 42/28/22/18 rhythm, 20pt title role, `rule-width`, bottom cover colophon, table header role and source column alignment, CJK emphasis dots | Accepted |
 | [0138](0138-straight-quote-orientation-and-line-height.md) | Straight `'`/`"` get an orientation from neighbours and run state, so closing quotes stay off a line head; Plex body leading 1.44 → 1.5 with table cells at 1.45; `rulesVersion` 6 | Accepted |
 | [0139](0139-line-wide-punctuation-text-squeeze.md) | Punctuation–text boundaries target a quarter-em ink gap and join the line's natural width before breaking, so every mark is squeezed instead of only the edge trim; `rulesVersion` 7 | Accepted |
+| [0140](0140-directional-punctuation-side-bearings.md) | The squeeze is directional: the mark's blank side keeps a quarter-em breath and its ink side hugs the text; quotes group their content and middle marks attach to the clause before them; `rulesVersion` 8 | Accepted |
+| [0141](0141-blank-quote-lines-start-paragraphs.md) | A blank `>` line ends a paragraph inside a block quote; consecutive lines stay one paragraph and hard breaks are preserved | Accepted |
 
 ## Rules
 

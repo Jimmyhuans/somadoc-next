@@ -2,6 +2,14 @@
 
 ## Unreleased — 2026-12-10
 
+- Punctuation squeeze is directional now: an opening quote or bracket keeps
+  its blank outside and hugs the enclosed text, a closing quote does the
+  reverse, and `，。？！：；、` attach to the clause before them with the
+  blank after. Blank side 1/4 em (half 1/8), ink side 1/16 em (half 1/32);
+  the corpus keeps 44 pages and 3 fitness jumps. `rulesVersion` 8 (ADR-0140).
+- A blank `>` line now ends a paragraph inside a Markdown block quote, so a
+  quoted poem keeps its stanzas on separate lines; consecutive `>` lines are
+  still one paragraph and hard breaks stay inline (ADR-0141).
 - Punctuation–text boundaries now target a quarter-em ink gap (half-width:
   an eighth) and the squeeze is part of the line's natural width before the
   breaker runs, so every mark tightens the line instead of only the mark that

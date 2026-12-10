@@ -134,7 +134,7 @@ pub const CAPABILITIES: &[Capability] = &[
     Capability {
         syntax: "blockquote",
         status: CapabilityStatus::Supported,
-        note: "`>` lines become one `BlockQuote` paragraph",
+        note: "`>` lines form a `BlockQuote`; a blank `>` line starts a paragraph, hard breaks stay inside one",
     },
     Capability {
         syntax: "thematic_break",

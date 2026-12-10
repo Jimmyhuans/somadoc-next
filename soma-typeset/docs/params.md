@@ -332,7 +332,7 @@ pub struct ParamError {
   "modelVersion": 7,
   "preset": "default-v1",
   "metricsVersion": 2,
-  "rulesVersion": 7,
+  "rulesVersion": 8,
   "paramHash": "9f2c..."
 }
 ```
@@ -502,7 +502,8 @@ pub struct EvalParams {
 > 短行阈值都与 `default-v1` 相同，便于对照。`book-v1`（ADR-0106）在
 > `publish-v1` 上只把 `short_last_threshold` 提到 3em，用于中文书籍样张；
 > 自 ADR-0112 起同一个短行项也计非末行的孤字行。
-> `rules_version = 7` 对应 ADR-0139（标点–文字边界按 1/4 em 目标墨距全局收紧）；
+> `rules_version = 8` 对应 ADR-0140（标点侧空方向：空白侧 1/4em、字面侧 1/16em）；
+> 7 对应 ADR-0139（标点–文字边界按固定目标墨距全局收紧）；
 > 6 对应 ADR-0138（直引号按邻字与引用串定向，闭引号禁止行首）；
 > 5 对应 ADR-0126（全角标点空格清洗、CJK 词内断点惩罚、
 > 短括号组/缩写术语惩罚）；4 对应 ADR-0125（标点 shrink reserve）；3 对应
@@ -567,7 +568,7 @@ pub struct EvalParams {
 > 规则比例属于 `RuleSet`，有来源和版本；不要从 `CostParams` 里改。
 > 这些比例都是 **base em**。如果业务希望按字号缩放（例如大字号标点的 trim 更大），规则层用 `font_scale` 乘一下再写入 IR；breaker 只看最终宽度。
 > **K4/v2 状态：** `soma-rules` 已把 `open_trim_left` / `close_trim_right` / `middle_trim_left` / `middle_trim_right` 写进 `Atom.compress_*`。行尾收尾标点的右侧侧空在**两端对齐行上恒裁**，与宽窄无关（ADR-0036）；行首开标点在两端对齐与左对齐/ragged 行上都贴墨裁（ADR-0082/0105），其余行首侧空只在行超宽时裁。半角标点的侧空为 `125‰`（`LATIN_TRIM`，代码常量，不在 Tier B 表内）。这两组数值是**回退值**：`soma.metrics/2` 表若带标点轮廓（`ink_right`），`scale_trim` 用真实墨迹覆盖它们（ADR-0037）。
-> **相邻标点（v2）：** `PAIR_TRIM` 已删除。`soma-layout::apply_punctuation_spacing` 用 `ink_right + ink_left` 得到真实墨距，按 `punct.pair.gap` 的目标收紧，写入 `Boundary.pair_squeeze`；ADR-0139 起标点–文字边界也按 `punct.text.gap` 的全角 1/4em / 半角 1/8em 目标收紧。规则只在行内边界生效，断点边界被排除。`pair_gap` / `pair_cap` / `text_gap` 仍是 `ParamOnly`（未标定），不参与 Gate Q 的硬断言。
+> **相邻标点（v2）：** `PAIR_TRIM` 已删除。`soma-layout::apply_punctuation_spacing` 用 `ink_right + ink_left` 得到真实墨距，按 `punct.pair.gap` 的目标收紧，写入 `Boundary.pair_squeeze`；ADR-0139/0140 起标点–文字边界按方向处理：开引号/开括号的空白在左、闭引号/目标点（，。？！：；、）的空白在右；空白侧全角 1/4em、半角 1/8em，字面侧全角 1/16em、半角 1/32em。规则只在行内边界生效，断点边界被排除。`pair_gap` / `pair_cap` / `text_gap` 仍是 `ParamOnly`（未标定），不参与 Gate Q 的硬断言。
 > **K6 状态：** `soma_rules::RULES` 提供 `id / status / source` 盘点表；`RuleStatus` 为 `Verified | Tbd | ParamOnly`。当前盘点为 **8 `Verified` / 0 `Tbd` / 12 `ParamOnly`**：标点硬规则已引用 GB/T 15834-2011 via W3C clreq §6.1.1（basic）并升为 `Verified`；trim/gap 比例仍为 `ParamOnly`，Gate Q 不得把比例数值当作已核实来源。
 > **每条规则带 `rule_id` / `source` / `status: Verified | Tbd | ParamOnly`。** `Tbd` 只能产生 `Allowed` + penalty/trim，不能产生 `Forbidden`/`Forced`；`ParamOnly` 只提供参数，不产生断点规则。K0 交付 `ruleId × source × status × golden` 盘点表；Gate Q 只对 `Verified` 断言。
 
