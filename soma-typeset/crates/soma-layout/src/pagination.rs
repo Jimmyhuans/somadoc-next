@@ -175,12 +175,9 @@ fn place_segment(
         let mut stretch: i64 = 0;
         let mut shrink: i64 = 0;
         let mut seen: Vec<usize> = Vec::new();
-        // D92: leftover page space is normalized by the body line, not by
-        // whatever block happens to start the page. Zero keeps the old
-        // first-item behavior for hosts with no usable body height.
         let body = match params.body_height.0 {
             height if height > 0 => height as i64,
-            _ => items[i].height.0.max(1) as i64,
+            _ => (capacity.0 as i64 / 40).max(1),
         };
         // First band of each table seen on this page. A page that ends a table
         // needs it to count the table's body rows on that page.
@@ -524,11 +521,12 @@ pub(crate) fn score_pages(
             stretch += item.after.plus.0 as i64;
             shrink += item.after.minus.0 as i64;
         }
-        // Use the same denominator the DP scored with; zero keeps the old
-        // first-item fallback.
+        // Use the same denominator the DP scored with. Zero is a
+        // page-relative body line, never the height of the block that opens
+        // the page (D92).
         let body = match params.body_height.0 {
             height if height > 0 => height as i64,
-            _ => items[previous].height.0.max(1) as i64,
+            _ => (capacity.0 as i64 / 40).max(1),
         };
         let natural = used + page_note_height(previous, end, items, notes).0 as i64;
         let mut cost = params.page_weight;
@@ -820,8 +818,10 @@ mod tests {
         ];
         items[1].penalty = 400;
 
-        // Old behavior: the 15-unit first item normalizes the 5-unit gap, so
-        // the cheap first page wins.
+        // Old behavior with a zero body height used the 15-unit first item
+        // as the denominator, so the cheap first page won. The fallback is
+        // now a page-relative body line (capacity/40), never the first item
+        // (D92), so the 400 penalty is the cheaper choice.
         let first_item = place_kp(
             &items,
             &[(0, items.len())],
@@ -830,7 +830,7 @@ mod tests {
             VerticalParams::default_v1(),
         )
         .expect("feasible");
-        assert_eq!(first_item, vec![1, 4]);
+        assert_eq!(first_item, vec![2, 4]);
 
         // D92: a 3-unit body line makes the same gap costly enough that the
         // 400 penalty is the cheaper choice.

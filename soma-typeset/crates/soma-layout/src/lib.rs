@@ -811,9 +811,9 @@ const ROOT_STYLE: StyleId = StyleId(0);
 ///
 /// An explicit positive `body_height` wins. Otherwise the document style's
 /// resolved template line height is used; if the style or its line height is
-/// unavailable, the font's line metrics are the last fallback. `None` tells
-/// pagination to keep the old first-item height, so an exotic host without
-/// either source still paginates as before.
+/// unavailable, the font's line metrics are the last fallback. `None` means
+/// neither source exists; the caller then uses a page-relative fallback
+/// (content height / 40), never the height of the block that opens a page.
 fn resolved_body_height(
     vertical: VerticalParams,
     styled: &StyledDoc,
@@ -1042,11 +1042,12 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
     }
 
     let page_height = page.content_height();
-    let body_height = resolved_body_height(vertical, styled, metrics);
+    let body_height = resolved_body_height(vertical, styled, metrics)
+        .unwrap_or(Width((page_height.0 / 40).max(1)));
     // Pagination sees the resolved body height; the public parameters keep the
     // caller's value so the automatic height stays out of `verticalHash`.
     let pagination_vertical = VerticalParams {
-        body_height: body_height.unwrap_or(Width::ZERO),
+        body_height,
         ..vertical
     };
     let (vertical_items, segments) = pagination::build_stream(&items, pagination_vertical);

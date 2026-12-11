@@ -2,6 +2,11 @@
 
 ## Unreleased — 2026-12-12
 
+- Vertical page badness no longer normalizes by the height of the block that
+  opens the page. `layout_with` passes the document line height; a zero
+  `body_height` now falls back to a page-relative body line (capacity / 40) in
+  both the DP and the score. A figure-first page can no longer make half a page
+  of blank space look cheap. D92 is closed.
 - Code listings in the Plex reference are now textbook style: a centred box
   with hairline top/bottom rules and a vertical rule after the line-number
   gutter, no fill. `codeBlock` gains `line-numbers` and `code-rules`; the
