@@ -176,6 +176,8 @@ pub struct LineTrace {
     pub break_penalty: i64,
     pub line_penalty: i64,
     pub short_score: i64,
+    /// Price paid for the CJK/CJK gap opening this line asks for (ADR-0153).
+    pub cjk_gap: i64,
     pub emergency: bool,
     pub overfull: bool,
     pub cost: i64,
@@ -264,6 +266,7 @@ pub fn break_paragraph_traced(
             break_penalty: eval.break_penalty,
             line_penalty: eval.line_penalty,
             short_score: eval.short_score,
+            cjk_gap: eval.cjk_gap,
             emergency: line.emergency,
             overfull: line.overfull,
             cost: line.cost.0,
@@ -433,6 +436,9 @@ struct Shaped<'a> {
     cjk_latin_shrink_prefix: Vec<i64>,
     cjk_latin_glue_prefix: Vec<i64>,
     cjk_latin_count_prefix: Vec<i64>,
+    /// Stretch declared by CJK/CJK gap boundaries, and how many of them.
+    cjk_gap_stretch_prefix: Vec<i64>,
+    cjk_gap_count_prefix: Vec<i64>,
     min_atom: i64,
     max_atom: i64,
     max_glue: i64,
@@ -469,6 +475,8 @@ impl<'a> Shaped<'a> {
         let mut cjk_latin_shrink = Vec::with_capacity(boundary_count);
         let mut cjk_latin_glue = Vec::with_capacity(boundary_count);
         let mut cjk_latin_count = Vec::with_capacity(boundary_count);
+        let mut cjk_gap_stretch = Vec::with_capacity(boundary_count);
+        let mut cjk_gap_count = Vec::with_capacity(boundary_count);
         let mut glue = Vec::with_capacity(boundary_count);
         let mut pair = Vec::with_capacity(boundary_count);
         for (index, boundary) in paragraph.boundaries.iter().enumerate() {
@@ -481,6 +489,7 @@ impl<'a> Shaped<'a> {
             let boundary_stretch = boundary.glue.stretch.0.max(0) as i64;
             let boundary_shrink = boundary.glue.shrink.0.max(0) as i64;
             let is_cjk_latin = boundary.role == BoundaryRole::CjkLatin;
+            let is_cjk_gap = boundary.role == BoundaryRole::CjkGap;
             glue.push(width);
             pair.push(boundary.pair_squeeze.0.max(0) as i64);
             stretch.push(boundary_stretch);
@@ -493,6 +502,8 @@ impl<'a> Shaped<'a> {
                 0
             });
             cjk_latin_count.push(i64::from(is_cjk_latin));
+            cjk_gap_stretch.push(if is_cjk_gap { boundary_stretch } else { 0 });
+            cjk_gap_count.push(i64::from(is_cjk_gap && boundary_stretch > 0));
         }
 
         let atom_prefix = prefix_sums(&atom_width);
@@ -517,6 +528,8 @@ impl<'a> Shaped<'a> {
         let cjk_latin_shrink_prefix = prefix_sums(&cjk_latin_shrink);
         let cjk_latin_glue_prefix = prefix_sums(&cjk_latin_glue);
         let cjk_latin_count_prefix = prefix_sums(&cjk_latin_count);
+        let cjk_gap_stretch_prefix = prefix_sums(&cjk_gap_stretch);
+        let cjk_gap_count_prefix = prefix_sums(&cjk_gap_count);
 
         let min_atom = atom_width.iter().copied().min().unwrap_or(0).max(0);
         let max_atom = atom_width.iter().copied().max().unwrap_or(0).max(0);
@@ -557,6 +570,8 @@ impl<'a> Shaped<'a> {
             cjk_latin_shrink_prefix,
             cjk_latin_glue_prefix,
             cjk_latin_count_prefix,
+            cjk_gap_stretch_prefix,
+            cjk_gap_count_prefix,
             min_atom,
             max_atom,
             max_glue,
@@ -673,6 +688,42 @@ impl<'a> Shaped<'a> {
         let deviation = numerator.checked_div(denominator).unwrap_or(0) as i64;
         let ideal_gap = (sum_glue / count).max(1);
         (deviation, ideal_gap)
+    }
+
+    /// The total opening a line asks of its CJK/CJK gaps, in width units, and
+    /// the number of stretchable gaps in it.
+    ///
+    /// A positive adjustment is shared in proportion to each boundary's
+    /// stretch, so a gap requests `adjustment * gap_stretch / budget` in
+    /// total. `budget` is the declared stretch plus the emergency stretch
+    /// when the fallback stage is active: the cost model judges the line
+    /// against that wider budget, so the request scales with it too. The
+    /// result is what the line *asks*; ADR-0152 may draw less, leaving the
+    /// rest as line-end white space (ADR-0153).
+    fn cjk_gap_request(
+        &self,
+        start: usize,
+        end: usize,
+        adjustment: i64,
+        emergency: i64,
+    ) -> (i64, i64) {
+        if adjustment <= 0 || end <= start + 1 {
+            return (0, 0);
+        }
+        let count = self.cjk_gap_count_prefix[end - 1] - self.cjk_gap_count_prefix[start];
+        if count <= 0 {
+            return (0, 0);
+        }
+        let gap_stretch = self.cjk_gap_stretch_prefix[end - 1] - self.cjk_gap_stretch_prefix[start];
+        if gap_stretch <= 0 {
+            return (0, 0);
+        }
+        let budget = self
+            .total_stretch(start, end)
+            .saturating_add(emergency)
+            .max(1);
+        let open = (adjustment as i128) * (gap_stretch as i128) / (budget as i128);
+        (open.min(i64::MAX as i128) as i64, count)
     }
 
     fn is_break_allowed(&self, end: usize, allow_forbidden: bool) -> bool {
@@ -962,6 +1013,7 @@ impl<'a> Shaped<'a> {
                 line_penalty,
                 badness: 0,
                 short_score,
+                cjk_gap: 0,
                 trim_left,
                 trim_right,
                 compression_cost: compress_cost,
@@ -1047,6 +1099,24 @@ impl<'a> Shaped<'a> {
         );
         cost += short_score;
 
+        // Han gaps are the only stretch a pure-CJK line owns; a line that
+        // asks them to open far is either visibly airy or, after ADR-0152,
+        // ends with a white hole. Price the request so the DP weighs it
+        // against another break instead of treating it as free (ADR-0153).
+        let emergency_stretch = if config.emergency_stage() {
+            break_params.fallback.emergency_stretch.0.max(0) as i64
+        } else {
+            0
+        };
+        let (cjk_gap_open, cjk_gap_count) =
+            self.cjk_gap_request(start, end, adjustment as i64, emergency_stretch);
+        let cjk_gap_cost = if config.params().features.cjk_gap && cjk_gap_open > 0 {
+            cjk_gap_cost(cjk_gap_open, cjk_gap_count, costs.cjk_gap.0)
+        } else {
+            0
+        };
+        cost += cjk_gap_cost;
+
         let (boundary_deviation, ideal_gap) =
             self.cjk_latin_deviation(start, end, adjustment as i64);
         if config.params().features.boundary_deviation && boundary_deviation > 0 {
@@ -1068,6 +1138,7 @@ impl<'a> Shaped<'a> {
             line_penalty,
             badness: badness_value,
             short_score,
+            cjk_gap: cjk_gap_cost,
             trim_left,
             trim_right,
             compression_cost: compress_cost,
@@ -1099,6 +1170,8 @@ struct LineEval {
     line_penalty: i64,
     badness: i64,
     short_score: i64,
+    /// Price paid for the CJK/CJK gap opening this line asks for.
+    cjk_gap: i64,
     trim_left: i32,
     trim_right: i32,
     compression_cost: i64,
@@ -1864,6 +1937,24 @@ fn short_line_cost(natural: i64, threshold: i64, scale: u32) -> i64 {
     value.min(i64::MAX as i128) as i64
 }
 
+/// Price for asking CJK/CJK gaps to open (ADR-0153).
+///
+/// `open` is the summed opening over the line's stretchable Han gaps and
+/// `count` is how many there are, both in width units, so the mean opening
+/// per gap is `open / count`. The charge is the sum of squared mean openings,
+/// normalized by the em: `weight * open^2 / (count * EM^2)`. Squaring keeps a
+/// normal line (a few thousandths of an em per gap) nearly free while a line
+/// that asks for tenths of an em pays fast.
+fn cjk_gap_cost(open: i64, count: i64, weight: u32) -> i64 {
+    if open <= 0 || count <= 0 || weight == 0 {
+        return 0;
+    }
+    let em = Width::EM.0 as i128;
+    let numerator = (weight as i128) * (open as i128) * (open as i128);
+    let denominator = (count as i128) * em * em;
+    (numerator / denominator).min(i64::MAX as i128) as i64
+}
+
 fn saturating_i32(value: i64) -> i32 {
     value.clamp(i32::MIN as i64, i32::MAX as i64) as i32
 }
@@ -1884,6 +1975,7 @@ mod tests {
     use super::*;
     use crate::ir::{Atom, AtomKind, Boundary, Decorations, Glue, ParagraphStyle, PunctClass};
     use crate::metrics::{StyleId, SyntheticMetrics};
+    use crate::params::Weight;
     use alloc::string::ToString;
     use alloc::vec;
 
@@ -2108,6 +2200,106 @@ mod tests {
         assert_eq!(spread(10_000, &weights), vec![128, 128, 128]);
         assert_eq!(spread(300, &weights).iter().sum::<i32>(), 300);
         assert_eq!(spread(10_000, &[128, 0, 128]), vec![128, 0, 128]);
+    }
+
+    fn han_gap_glue() -> Glue {
+        Glue {
+            width: Width::ZERO,
+            stretch: Width::from_em_frac(1, 32),
+            shrink: Width::from_em_frac(1, 32),
+        }
+    }
+
+    fn han_gap(penalty: i32) -> Boundary {
+        Boundary {
+            breakable: Breakability::Allowed,
+            kind: BoundaryKind::Normal,
+            role: BoundaryRole::CjkGap,
+            glue: han_gap_glue(),
+            penalty,
+            pair_squeeze: Width::ZERO,
+        }
+    }
+
+    /// Thirteen one-em Han atoms against a thirteen-em measure. Breaking after
+    /// twelve is a legitimate line that is one em short; breaking after
+    /// thirteen fills the measure but costs the boundary's penalty.
+    fn han_gap_trade_paragraph() -> Paragraph {
+        let atoms = (0..15)
+            .map(|_| atom("中", AtomKind::Cjk, PunctClass::None))
+            .collect();
+        let mut boundaries = vec![han_gap(0); 12];
+        boundaries.push(han_gap(3_000));
+        boundaries.push(han_gap(0));
+        Paragraph {
+            style: ParagraphStyle {
+                width: Width::from_em(13),
+                first_indent: Width::ZERO,
+                hang: Width::ZERO,
+                tracking: Width::ZERO,
+                line_height: Width::from_em_frac(3, 2),
+                align: Align::Justify,
+            },
+            atoms,
+            boundaries,
+        }
+    }
+
+    #[test]
+    fn cjk_gap_cost_is_quadratic_and_off_at_zero_weight() {
+        assert_eq!(cjk_gap_cost(0, 20, 2_000), 0);
+        assert_eq!(cjk_gap_cost(4096, 0, 2_000), 0);
+        assert_eq!(cjk_gap_cost(4096, 20, 0), 0);
+
+        let one_em = cjk_gap_cost(Width::EM.0 as i64, 20, 2_000);
+        let two_em = cjk_gap_cost(2 * Width::EM.0 as i64, 20, 2_000);
+        assert_eq!(one_em, 100);
+        assert_eq!(two_em, 400);
+    }
+
+    #[test]
+    fn a_cjk_gap_charge_can_buy_a_priced_break() {
+        let paragraph = han_gap_trade_paragraph();
+        let metrics = SyntheticMetrics::default();
+
+        // With the term off, the free break wins: the priced break costs more
+        // than the badness of a line that is one em short.
+        let mut off = ParamSet::default_v1();
+        off.break_params.costs.cjk_gap = Weight(0);
+        off.features.cjk_gap = false;
+        let chosen_off =
+            break_paragraph_traced(&paragraph, &metrics, &BreakConfig::from_params(off))
+                .expect("break")
+                .0;
+        assert_eq!(chosen_off.lines[0].end, 12);
+
+        // A high enough charge makes the fuller line cheaper: the term is a
+        // real trade against a priced break, not a decoration.
+        let mut on = ParamSet::default_v1();
+        on.break_params.costs.cjk_gap = Weight(10_000);
+        let chosen_on = break_paragraph_traced(&paragraph, &metrics, &BreakConfig::from_params(on))
+            .expect("break")
+            .0;
+        assert_eq!(chosen_on.lines[0].end, 13);
+    }
+
+    #[test]
+    fn the_trace_reports_the_cjk_gap_charge() {
+        let paragraph = han_gap_trade_paragraph();
+        let metrics = SyntheticMetrics::default();
+        let (_, trace) =
+            break_paragraph_traced(&paragraph, &metrics, &BreakConfig::default()).expect("break");
+        assert!(
+            trace.lines[0].cjk_gap > 0,
+            "a line that stretches Han gaps reports its charge"
+        );
+
+        let mut off = ParamSet::default_v1();
+        off.features.cjk_gap = false;
+        let (_, trace) =
+            break_paragraph_traced(&paragraph, &metrics, &BreakConfig::from_params(off))
+                .expect("break");
+        assert_eq!(trace.lines[0].cjk_gap, 0);
     }
 
     #[test]

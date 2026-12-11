@@ -283,6 +283,11 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 stretch 预算时，剩余空间留在行尾，不会把 CJK 字距放大（ADR-0152）。
 `Line::adjustment` 仍记录需要的调整量，供代价与诊断使用。
 
+欠宽本身也不是免费的：断行内核按行要求 CJK/CJK gap 张开的量平方计价
+（`costs.cjk_gap`，ADR-0153）。一行可以用西文空格或 CJK/Latin 间距填满而不付
+这项；纯中文行若只剩 Han gap 可拉伸，代价会随张开量快速增长。模板不能改权重，
+它属于 preset。
+
 ### 6.1 代码块面板
 
 `background` 与四个 `padding-*` 是普通声明，不限于代码块，但第一个使用者是

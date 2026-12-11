@@ -18,6 +18,7 @@ fn default_costs() -> CostParams {
         compress_amount: Weight(20),
         compress_count: Weight(5),
         boundary_deviation: Weight(50),
+        cjk_gap: Weight(2_000),
         short_last_scale: Weight(1_000_000),
         short_last_threshold: Width::from_em(2),
         height_scale: Weight(0),
@@ -33,7 +34,7 @@ fn default_v1_matches_the_frozen_table() {
     let params = ParamSet::default_v1();
 
     assert_eq!(params.preset.0, "default-v1");
-    assert_eq!(params.model_version, 8);
+    assert_eq!(params.model_version, 9);
     assert_eq!(params.break_params.tolerance, Permille(3000));
     assert_eq!(params.break_params.emergency_tolerance, Permille(10_000));
     assert_eq!(params.break_params.max_lines, None);
@@ -55,6 +56,7 @@ fn default_v1_matches_the_frozen_table() {
         FeatureFlags {
             edge_trim: true,
             boundary_deviation: true,
+            cjk_gap: true,
             height_cost: false,
             fitness: false,
             forced_breaks: true,

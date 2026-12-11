@@ -105,12 +105,17 @@ pub struct Glue {
 }
 
 /// Whether the boundary carries a CJK/Latin spacing role. The breaker does not
-/// interpret the script; it only uses this tag for the boundary-deviation term.
+/// interpret the script; it only uses these tags for the boundary-deviation and
+/// CJK-gap terms (ADR-0153).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BoundaryRole {
     #[default]
     Plain,
     CjkLatin,
+    /// The automatic gap between two CJK atoms. Its glue is the only stretch a
+    /// pure-CJK justified line can use, so the breaker prices how far a line
+    /// asks this gap to open.
+    CjkGap,
 }
 
 /// A break opportunity and the glue at that boundary.

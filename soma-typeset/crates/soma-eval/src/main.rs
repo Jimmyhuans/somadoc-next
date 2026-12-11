@@ -303,7 +303,7 @@ fn inspect_command(args: &[String]) -> ExitCode {
     );
     for line in &trace.lines {
         println!(
-            "{}..{} target={} natural={} effective={} ratio={} badness={} short={} bdev={} bdev_exact={} emergency={} overfull={} cost={}",
+            "{}..{} target={} natural={} effective={} ratio={} badness={} short={} cjk_gap={} bdev={} bdev_exact={} emergency={} overfull={} cost={}",
             line.start,
             line.end,
             line.target,
@@ -312,6 +312,7 @@ fn inspect_command(args: &[String]) -> ExitCode {
             line.ratio_milli,
             line.badness,
             line.short_score,
+            line.cjk_gap,
             line.boundary_deviation,
             line.boundary_deviation_exact,
             line.emergency,

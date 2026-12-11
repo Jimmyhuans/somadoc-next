@@ -329,7 +329,7 @@ pub struct ParamError {
 
 ```json
 {
-  "modelVersion": 8,
+  "modelVersion": 9,
   "preset": "default-v1",
   "metricsVersion": 2,
   "rulesVersion": 10,
@@ -480,6 +480,7 @@ pub struct EvalParams {
 | `tie_break` | CostLineStart | enum | 固定 | 代价→行数→起点更小 |
 | `features.edge_trim` | true | bool | 规则 | K4 启用 |
 | `features.boundary_deviation` | true | bool | 规则 | K2 启用 |
+| `features.cjk_gap` | true | bool | 规则 | ADR-0153；关闭后 `costs.cjk_gap` 不生效 |
 | `features.height_cost` | false | bool | 实验 | K3 默认关闭 |
 | `features.fitness` | false | bool | 实验 | K7 才启用；`rhythm-v1` 打开（ADR-0064） |
 | `features.forced_breaks` | true | bool | 规则 | K5 启用 |
@@ -502,6 +503,8 @@ pub struct EvalParams {
 > 短行阈值都与 `default-v1` 相同，便于对照。`book-v1`（ADR-0106）在
 > `publish-v1` 上只把 `short_last_threshold` 提到 3em，用于中文书籍样张；
 > 自 ADR-0112 起同一个短行项也计非末行的孤字行。
+> `model_version = 9` 对应 ADR-0153（`BoundaryRole::CjkGap` 与
+> `costs.cjk_gap = 2000`：按行要求的 CJK gap 张开量平方计价）。
 > `rules_version = 10` 对应 ADR-0145（全角标点与半角直引号/括号混排时按全角预算，空白侧不足目标时补固定宽度）；
 > 9 对应 ADR-0142（引号/括号配对标点按内外侧定目标：内侧 1/16em、外侧 1/3em）；
 > 8 对应 ADR-0140（标点侧空方向）；
@@ -514,6 +517,7 @@ pub struct EvalParams {
 > 开标点 trim。
 | `compress_count` | 5 | 0..=1e9 | 是 | 每条被裁的边；一行两侧都裁计两次 |
 | `boundary_deviation` | 50 | 0..=1e9 | 是 | 每 1 个 ideal gap 的平均偏差；满 gap = 5 行 |
+| `cjk_gap` | 2_000 | 0..=1e9 | 是 | CJK/CJK 间距被要求张开的量；每 gap 的 `(open/EM)^2`（ADR-0153） |
 | `short_last_scale` | 1_000_000 | 0..=1e9 | 是 | 短行（末行与孤字行）；0 宽行的 cost |
 | `short_last_threshold` | 2em | 0..=8em | 是 | 低于此值计费 |
 | `height_scale` | 0 | 0..=1e9 | 实验 | 行高代价；默认关闭 |
@@ -536,6 +540,7 @@ pub struct EvalParams {
 | `compress_amount` | cost / em-trimmed | `c / EM` | 每 1 em trim |
 | `compress_count` | cost / trimmed edge | `[trim_left > 0] + [trim_right > 0]` | 每条发生 trim 的边 |
 | `boundary_deviation` | cost / ideal-gap-deviation | `D / ideal_gap` | 每 1 个 ideal gap 的平均偏差 |
+| `cjk_gap` | cost / gap-em² | `n * (open/(n*EM))²` | 每个 CJK gap 平均张开量的平方（ADR-0153） |
 | `short_last_scale` | cost / short-score-unit | `short / threshold` | 0 宽短行的 cost（末行或孤字行） |
 | `height_scale` | cost / body-height-excess | `excess / body_height` | 每超出 1 个正文行高 |
 | `emergency` / `forbidden` | cost / event | 1 | 每行/每次 rescue |

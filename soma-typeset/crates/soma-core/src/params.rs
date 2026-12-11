@@ -38,6 +38,9 @@ pub struct CostParams {
     pub compress_amount: Weight,
     pub compress_count: Weight,
     pub boundary_deviation: Weight,
+    /// Price for asking CJK/CJK gaps to open beyond their natural width
+    /// (ADR-0153). Normalized per gap: `weight * n_gaps * (open/EM)^2`.
+    pub cjk_gap: Weight,
     pub short_last_scale: Weight,
     pub short_last_threshold: Width,
     pub height_scale: Weight,
@@ -61,6 +64,7 @@ pub struct FallbackParams {
 pub struct FeatureFlags {
     pub edge_trim: bool,
     pub boundary_deviation: bool,
+    pub cjk_gap: bool,
     pub height_cost: bool,
     pub fitness: bool,
     pub forced_breaks: bool,
@@ -126,7 +130,8 @@ impl ParamSet {
             // 6: measured pair gap (ADR-0124). 5: measured list marker hang
             // (ADR-0123). 4: short-line term on non-final lines (D115).
             // 8: left-aligned lines break ragged, so code wraps (ADR-0144).
-            model_version: 8,
+            // 9: CJK/CJK gap opening is priced (ADR-0153).
+            model_version: 9,
             // 10: narrow straight quotes/brackets get missing outside breath (ADR-0145).
             rules_version: 10,
             metrics_version: 0,
@@ -145,6 +150,7 @@ impl ParamSet {
                     compress_amount: Weight(20),
                     compress_count: Weight(5),
                     boundary_deviation: Weight(50),
+                    cjk_gap: Weight(2_000),
                     short_last_scale: Weight(1_000_000),
                     short_last_threshold: Width::from_em(2),
                     height_scale: Weight(0),
@@ -163,6 +169,7 @@ impl ParamSet {
             features: FeatureFlags {
                 edge_trim: true,
                 boundary_deviation: true,
+                cjk_gap: true,
                 height_cost: false,
                 fitness: false,
                 forced_breaks: true,
@@ -293,6 +300,7 @@ impl ParamSet {
                 "break_params.costs.boundary_deviation",
                 costs.boundary_deviation,
             ),
+            ("break_params.costs.cjk_gap", costs.cjk_gap),
             (
                 "break_params.costs.short_last_scale",
                 costs.short_last_scale,
@@ -388,6 +396,7 @@ impl ParamSet {
         hasher.write_u64(costs.emergency.0 as u64);
         hasher.write_u64(costs.forbidden.0 as u64);
         hasher.write_u64(costs.fitness.0 as u64);
+        hasher.write_u64(costs.cjk_gap.0 as u64);
 
         hasher.write_bool(params.fallback.allow_emergency);
         hasher.write_bool(params.fallback.allow_forbidden);
@@ -396,6 +405,7 @@ impl ParamSet {
 
         hasher.write_bool(self.features.edge_trim);
         hasher.write_bool(self.features.boundary_deviation);
+        hasher.write_bool(self.features.cjk_gap);
         hasher.write_bool(self.features.height_cost);
         hasher.write_bool(self.features.fitness);
         hasher.write_bool(self.features.forced_breaks);

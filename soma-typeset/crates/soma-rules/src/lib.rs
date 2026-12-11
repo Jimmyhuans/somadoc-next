@@ -1168,9 +1168,10 @@ fn normal_boundary(previous: &Atom, next: &Atom) -> Boundary {
     // for any full-width mark: an automatic CJK/Latin gap after `。` or `，`
     // would reintroduce the source-space hole this rule removes.
     let punct_edge = is_full_width_punct_atom(previous) || is_full_width_punct_atom(next);
+    let cjk_gap = !forbidden && !punct_edge && is_cjk_kind(previous.kind) && is_cjk_kind(next.kind);
     let glue = if forbidden || punct_edge {
         Glue::default()
-    } else if is_cjk_kind(previous.kind) && is_cjk_kind(next.kind) {
+    } else if cjk_gap {
         Glue {
             width: Width::ZERO,
             stretch: CJK_GAP_STRETCH,
@@ -1195,7 +1196,9 @@ fn normal_boundary(previous: &Atom, next: &Atom) -> Boundary {
             Breakability::Allowed
         },
         kind: BoundaryKind::Normal,
-        role: if !forbidden
+        role: if cjk_gap {
+            BoundaryRole::CjkGap
+        } else if !forbidden
             && !punct_edge
             && ((is_cjk_kind(previous.kind) && is_word_like(next.kind))
                 || (is_word_like(previous.kind) && is_cjk_kind(next.kind)))
@@ -1483,6 +1486,22 @@ mod tests {
 
     fn compile(text: &str) -> Paragraph {
         paragraph_from_text(text, justified_style(Width::from_em(10)), StyleId(0)).unwrap()
+    }
+
+    #[test]
+    fn the_automatic_han_gap_carries_its_own_role() {
+        let paragraph = compile("中文");
+        assert_eq!(paragraph.boundaries[0].role, BoundaryRole::CjkGap);
+        assert_eq!(paragraph.boundaries[0].glue.stretch, CJK_GAP_STRETCH);
+
+        // Punctuation edges carry no automatic gap and stay Plain.
+        let punct = compile("中，文");
+        assert_eq!(punct.boundaries[0].role, BoundaryRole::Plain);
+        assert_eq!(punct.boundaries[1].role, BoundaryRole::Plain);
+
+        // A CJK/Latin seam is a different term (ADR-0115), not a Han gap.
+        let mixed = compile("中文English");
+        assert_eq!(mixed.boundaries[1].role, BoundaryRole::CjkLatin);
     }
 
     #[test]

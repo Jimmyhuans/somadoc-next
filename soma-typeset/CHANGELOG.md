@@ -2,6 +2,16 @@
 
 ## Unreleased — 2026-12-12
 
+- Han-gap justification now has a price. `BoundaryRole::CjkGap` tags the
+  automatic gap between two CJK atoms, and `costs.cjk_gap` (weight 2,000 in
+  `default-v1`) charges the opening a line asks of those gaps. A line that
+  leans on Han-gap stretch — or, after the ADR-0152 cap, on the white space
+  that replaces it — no longer looks free to the DP. The one-page sample keeps
+  `浏览器` together at the end of its introduction; the corpus keeps
+  `ALL,44,599,1141` and loses one rhythm jump. The fourth item's 10 em hole
+  remains: the only alternative is splitting `boundary_deviation`, which is
+  priced higher by design. `modelVersion` 8 → 9; every `paramHash` moves.
+  ADR-0153.
 - Justification no longer stretches past the boundary's declared budget. A
   long inline-code run can leave a line 10 em underfull; previously the whole
   deficit was scaled onto CJK/CJK gaps, opening about 2 em between Han
