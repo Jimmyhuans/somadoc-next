@@ -2,6 +2,13 @@
 
 ## Unreleased — 2026-12-12
 
+- Justification no longer stretches past the boundary's declared budget. A
+  long inline-code run can leave a line 10 em underfull; previously the whole
+  deficit was scaled onto CJK/CJK gaps, opening about 2 em between Han
+  characters (the fourth ordered-list item of the one-page conclusion).
+  `spread` now distributes at most the positive stretch budget and leaves the
+  rest as line-end white space; `Line::adjustment` still reports the required
+  amount for cost/diagnostics. ADR-0152.
 - Vertical page badness no longer normalizes by the height of the block that
   opens the page. `layout_with` passes the document line height; a zero
   `body_height` now falls back to a page-relative body line (capacity / 40) in

@@ -46,8 +46,10 @@ pub struct Line {
     pub descent: Width,
     pub leading: Width,
     pub height: Width,
-    /// Signed justification adjustment. Zero for a paragraph last line, a
-    /// forced segment end, and left-aligned paragraphs.
+    /// Signed justification adjustment required by the line. Zero for a
+    /// paragraph last line, a forced segment end, and left-aligned paragraphs.
+    /// The rendered boxes may use less than this when the declared stretch
+    /// budget is exhausted (ADR-0152); the line then ends short.
     pub adjustment: i32,
     /// O(1) approximate mean absolute CjkLatin deviation, in width units.
     pub boundary_deviation: i64,

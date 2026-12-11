@@ -279,6 +279,10 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 
 布尔值也接受 `yes` / `no`。
 
+`align: justify` 的拉伸只来自 boundary 声明的 stretch；当一行欠宽超过总
+stretch 预算时，剩余空间留在行尾，不会把 CJK 字距放大（ADR-0152）。
+`Line::adjustment` 仍记录需要的调整量，供代价与诊断使用。
+
 ### 6.1 代码块面板
 
 `background` 与四个 `padding-*` 是普通声明，不限于代码块，但第一个使用者是

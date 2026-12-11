@@ -1728,13 +1728,27 @@ fn boundary_weights(shaped: &Shaped<'_>, start: usize, end: usize, adjustment: i
 /// against each other) never opens up; a line with nothing to stretch is left
 /// short, which is what a compositor sees as an underfull line. Smearing the
 /// adjustment evenly instead would put space between the letters of a word.
+///
+/// The declared stretch is a budget, not a weight to scale past: a 10 em
+/// deficit over five CJK gaps must not open 2 em between Han characters. When
+/// the deficit exceeds the budget, only the budget is distributed and the
+/// rest stays as line-end white space. `Line::adjustment` still reports the
+/// required amount so cost and diagnostics see the underfull line.
 fn spread(adjustment: i32, weights: &[i64]) -> Vec<i32> {
-    let can_grow = weights.iter().any(|weight| *weight > 0);
-    let can_shrink = adjustment < 0 && weights.iter().any(|weight| *weight < 0);
-    if can_grow || can_shrink {
-        distribute(adjustment as i64, weights)
+    if adjustment >= 0 {
+        let budget: i64 = weights.iter().filter(|weight| **weight > 0).copied().sum();
+        if budget <= 0 {
+            alloc::vec![0; weights.len()]
+        } else {
+            distribute((adjustment as i64).min(budget), weights)
+        }
     } else {
-        alloc::vec![0; weights.len()]
+        let can_shrink = weights.iter().any(|weight| *weight > 0);
+        if can_shrink {
+            distribute(adjustment as i64, weights)
+        } else {
+            alloc::vec![0; weights.len()]
+        }
     }
 }
 
@@ -2086,6 +2100,14 @@ mod tests {
         assert_eq!(distribute(-10, &[1, 1, 1]), vec![-4, -3, -3]);
         assert_eq!(distribute(0, &[1, 1, 1]), vec![0, 0, 0]);
         assert_eq!(distribute(5, &[0, 0, 0]), vec![2, 2, 1]);
+    }
+
+    #[test]
+    fn justification_stops_at_the_declared_stretch_budget() {
+        let weights = [128, 128, 128];
+        assert_eq!(spread(10_000, &weights), vec![128, 128, 128]);
+        assert_eq!(spread(300, &weights).iter().sum::<i32>(), 300);
+        assert_eq!(spread(10_000, &[128, 0, 128]), vec![128, 0, 128]);
     }
 
     #[test]

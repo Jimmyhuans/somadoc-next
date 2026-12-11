@@ -61,14 +61,25 @@ fn end_to_end_break_respects_punctuation_rules() {
         }
     }
 
-    // A justified, non-final line must land exactly on its target width.
+    // A justified, non-final line lands on its target width when the
+    // declared stretch covers the deficit. When it does not, ADR-0152 leaves
+    // the rest as line-end white space: the line may be short, but it must
+    // never open more than the boundary budgets or overrun the target.
     for line in &result.lines {
         if line.end < paragraph.atoms.len() as u32 {
             let last = line.boxes.last().unwrap();
-            assert_eq!(
-                last.x.0 + last.advance.0,
-                line.indent.0 + line.target_width.0
+            let drawn = last.x.0 + last.advance.0;
+            let target = line.indent.0 + line.target_width.0;
+            assert!(
+                drawn <= target,
+                "a justified line never overruns its target: {drawn} > {target}"
             );
+            if line.adjustment == 0 {
+                assert_eq!(
+                    drawn, target,
+                    "a line with no slack still fills the measure"
+                );
+            }
         }
     }
 }
