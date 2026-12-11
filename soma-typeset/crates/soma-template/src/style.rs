@@ -886,7 +886,7 @@ impl Resolver<'_> {
             let id = self.table.intern(style.clone());
             self.node_style.push((meta.id, id));
             ancestors.push(element);
-            self.visit_block(block, &style, ancestors)?;
+            self.visit_block(block, &style, parent, ancestors)?;
             ancestors.pop();
         }
         Ok(())
@@ -896,6 +896,7 @@ impl Resolver<'_> {
         &mut self,
         block: &Block,
         style: &ComputedStyle,
+        parent: &ComputedStyle,
         ancestors: &mut Vec<&'static str>,
     ) -> Result<(), TemplateError> {
         match block {
@@ -936,6 +937,14 @@ impl Resolver<'_> {
                 self.caption(&node.caption, style, "figureCaption", ancestors)
             }
             Block::Table(node) => {
+                // A table is its own formatting context. Indentation that a
+                // containing quote or list added to the page measure must not
+                // become a cell paragraph's left/right indent: the cell width is
+                // already the measure. Keep only an indent the table itself
+                // declares on top of its parent.
+                let mut table_base = ComputedStyle::inherited_from(style);
+                table_base.indent_left = Width(style.indent_left.0 - parent.indent_left.0);
+                table_base.indent_right = Width(style.indent_right.0 - parent.indent_right.0);
                 for column in &node.columns {
                     let meta = &column.meta;
                     let column_style = self.compute(
@@ -943,7 +952,7 @@ impl Resolver<'_> {
                         meta.attrs.role.as_deref(),
                         &class_refs(&meta.attrs.classes),
                         None,
-                        ComputedStyle::inherited_from(style),
+                        ComputedStyle::inherited_from(&table_base),
                         ancestors,
                     )?;
                     let id = self.table.intern(column_style);
@@ -957,7 +966,7 @@ impl Resolver<'_> {
                         meta.attrs.role.as_deref(),
                         &class_refs(&meta.attrs.classes),
                         None,
-                        ComputedStyle::inherited_from(style),
+                        ComputedStyle::inherited_from(&table_base),
                         ancestors,
                     )?;
                     let row_id = self.table.intern(row_style.clone());

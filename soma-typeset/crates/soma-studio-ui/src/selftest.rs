@@ -84,6 +84,8 @@ async fn run(studio: Studio, only: Option<String>) {
             emit(&document, &lines);
             lines.push(s18(&document, studio).await);
             emit(&document, &lines);
+            lines.push(s19(studio).await);
+            emit(&document, &lines);
         } else {
             lines.push(s2(&document, studio).await);
             emit(&document, &lines);
@@ -1330,6 +1332,63 @@ D \Leftarrow K \land A \land O \land F \land S \land R
     state::rebuild_now(studio);
     let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
     result("S18", ok, detail)
+}
+
+/// Local mode: a quote keeps its source lines as hard breaks and a GFM table
+/// inside it becomes a real table block.
+async fn s19(studio: Studio) -> String {
+    let original = studio.source.get_untracked();
+    let sample = "> 第一行\n> 第二行\n>\n> | 参数 | 默认 |\n> | --- | --- |\n> | a | 5 |\n";
+    studio.source.set(String::from(sample));
+    let before = studio.build_seq.get_untracked();
+    state::rebuild_now(studio);
+    let ready = wait_for(
+        || {
+            studio.build_seq.get_untracked() > before
+                && !studio.building.get_untracked()
+                && studio.build_error.get_untracked().is_none()
+        },
+        80,
+    )
+    .await;
+    let (blocks, breaks, rows) = studio.build.with_untracked(|build| {
+        let Some(app) = build.as_ref() else {
+            return (0, false, 0);
+        };
+        let Some(soma_doc::Block::BlockQuote(quote)) = app.build.document.blocks.first() else {
+            return (0, false, 0);
+        };
+        let breaks = quote.blocks.iter().any(|block| match block {
+            soma_doc::Block::Paragraph(paragraph) => paragraph
+                .inlines
+                .iter()
+                .any(|inline| matches!(inline, soma_doc::Inline::LineBreak(_))),
+            _ => false,
+        });
+        let rows = quote
+            .blocks
+            .iter()
+            .find_map(|block| match block {
+                soma_doc::Block::Table(table) => Some(table.rows.len()),
+                _ => None,
+            })
+            .unwrap_or(0);
+        (quote.blocks.len(), breaks, rows)
+    });
+    let ok = ready && blocks == 2 && breaks && rows == 2;
+    let failure = studio.build_error.get_untracked().unwrap_or_default();
+    let seq = studio.build_seq.get_untracked();
+    let building = studio.building.get_untracked();
+    studio.source.set(original);
+    state::rebuild_now(studio);
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    result(
+        "S19",
+        ok,
+        format!(
+            "构建 {ready} · 引用块 {blocks} · 硬换行 {breaks} · 表格行 {rows} · seq {before}->{seq} · building {building} · error {failure}"
+        ),
+    )
 }
 
 /// Local mode: the PDF must be written by wasm, not by Axum. Runs before S2

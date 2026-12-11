@@ -246,8 +246,9 @@ The script runs:
     and the assistant's no-engine-write boundary. The static gate
     (`scripts/static.sh`) adds S12–S17: local PDF, file upload, source
     diagnostics, the template picker with its metrics swap, saving/deleting a
-    custom template, a serif PDF with a title, and an AI-style Markdown answer
-    with `\(...\)`, `\[...\]`, `\land` and a long `\boxed{\text{...}}`.
+    custom template, a serif PDF with a title, an AI-style Markdown answer
+    with `\(...\)`, `\[...\]`, `\land` and a long `\boxed{\text{...}}`,
+    and a quote that keeps its source lines and parses an inner table.
 
 CI calls the same script, so a local pass and CI pass mean the same thing.
 

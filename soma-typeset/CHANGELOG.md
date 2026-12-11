@@ -8,6 +8,10 @@
   draws a real frame; a long callout wraps at the display measure instead of
   crossing the margin, and an overwide display formula is re-laid at the
   largest size that fits (ADR-0148).
+- A Markdown block quote is now parsed as blocks. Consecutive `>` lines keep
+  their source line as a hard break (poetry, table rows, AI answers), a blank
+  `>` line still starts a new paragraph, and a GFM table or list inside the
+  quote keeps its structure instead of becoming literal text (ADR-0149).
 - Studio gains a template picker left of the rebuild button and an editable
   模板 YAML panel. `长文 / 小说（宋体）` is a new built-in preset: serif body,
   10.5 pt / 1.8, 2 em first-line indent, zero paragraph gap, 26 mm margins,

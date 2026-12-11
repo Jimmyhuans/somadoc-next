@@ -305,49 +305,28 @@ pub fn parse_markdown_with_meta(source: &str, meta: DocumentMeta) -> Document {
         if text.starts_with('>') {
             let quote_start = line.offset;
             let mut quote_end = line.offset + line.text.len() as u32;
-            let mut quote_blocks: Vec<Block> = Vec::new();
-            let mut body = String::new();
-            let mut body_start = line.offset;
-            let mut body_end = body_start;
-            let mut previous_hard = false;
+            let mut quote_lines: Vec<Line<'_>> = Vec::new();
 
             while index < lines.len() {
                 let candidate = lines[index].text.trim_start();
                 if !candidate.starts_with('>') {
                     break;
                 }
-                let content = candidate.trim_start_matches('>').trim_start();
+                let after = candidate[1..].trim_start();
+                // The content is a suffix of the source line, so its offset is
+                // still an exact source position. Tables and lists inside the
+                // quote then keep spans that point at the author's bytes.
+                let content_offset =
+                    lines[index].offset + (lines[index].text.len() - after.len()) as u32;
                 quote_end = lines[index].offset + lines[index].text.len() as u32;
-
-                // A blank quote line is a paragraph break, not more text: the
-                // block quote is a container, and `>` on its own ends the
-                // current stanza exactly as a blank line does outside it.
-                if content.trim().is_empty() {
-                    if !body.is_empty() {
-                        quote_blocks.push(quote_paragraph(&body, body_start, body_end));
-                        body.clear();
-                    }
-                    previous_hard = false;
-                    index += 1;
-                    continue;
-                }
-
-                if body.is_empty() {
-                    body_start =
-                        lines[index].offset + (lines[index].text.len() - content.len()) as u32;
-                } else {
-                    body.push(if previous_hard { '\n' } else { ' ' });
-                }
-                let hard = ends_with_hard_break(content);
-                body.push_str(&strip_hard_break(content));
-                previous_hard = hard;
-                body_end = lines[index].offset + lines[index].text.len() as u32;
+                quote_lines.push(Line {
+                    text: if after.trim().is_empty() { "" } else { after },
+                    offset: content_offset,
+                });
                 index += 1;
             }
 
-            if !body.is_empty() {
-                quote_blocks.push(quote_paragraph(&body, body_start, body_end));
-            }
+            let mut quote_blocks = parse_quote_blocks(&quote_lines);
             if quote_blocks.is_empty() {
                 quote_blocks.push(Block::Paragraph(Paragraph::new(
                     NodeMeta::at(SourceSpan::at(SourceId(1), quote_start, quote_end)),
@@ -446,6 +425,72 @@ fn quote_paragraph(body: &str, start: u32, end: u32) -> Block {
         NodeMeta::at(SourceSpan::at(SourceId(1), start, end)),
         parse_inlines(body, start),
     ))
+}
+
+/// Parse the body of a block quote as blocks, not as one paragraph.
+///
+/// The quote is a container: tables, lists and stanzas keep their structure.
+/// Consecutive `>` lines are hard line breaks (a quoted poem or a table row is
+/// one line per source line); a blank `>` line starts a new paragraph.
+fn parse_quote_blocks(lines: &[Line<'_>]) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let text = lines[index].text.trim_start();
+        if text.trim().is_empty() {
+            index += 1;
+            continue;
+        }
+        // A table inside the quote uses the same GFM detector as the top level.
+        if text.contains('|') {
+            if let Some((aligns, shares)) = lines
+                .get(index + 1)
+                .and_then(|next| table_delimiter(next.text.trim_start()))
+            {
+                let (table, next) = parse_table(lines, index, &aligns, &shares);
+                blocks.push(Block::Table(table));
+                index = next;
+                continue;
+            }
+        }
+        if let Some(item) = list_marker(text) {
+            let indent = lines[index].text.len() - text.len();
+            let list = parse_list(lines, &mut index, indent, item.ordered, item.number);
+            blocks.push(Block::List(list));
+            continue;
+        }
+        // A paragraph keeps every source line: a newline becomes a hard break.
+        let start = lines[index].offset;
+        let mut end = start + lines[index].text.len() as u32;
+        let mut body = String::new();
+        while index < lines.len() {
+            let line = &lines[index];
+            let text = line.text.trim_start();
+            if text.trim().is_empty() {
+                break;
+            }
+            if text.contains('|')
+                && lines
+                    .get(index + 1)
+                    .and_then(|next| table_delimiter(next.text.trim_start()))
+                    .is_some()
+            {
+                break;
+            }
+            if !body.is_empty() {
+                body.push('\n');
+            }
+            body.push_str(&strip_hard_break(text.trim_end()));
+            end = line.offset + line.text.len() as u32;
+            index += 1;
+        }
+        if !body.is_empty() {
+            blocks.push(quote_paragraph(&body, start, end));
+        } else {
+            index += 1;
+        }
+    }
+    blocks
 }
 
 // ---------------------------------------------------------------------------

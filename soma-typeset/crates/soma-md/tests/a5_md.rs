@@ -147,6 +147,47 @@ fn a_hard_break_inside_a_quote_stays_one_paragraph() {
 }
 
 #[test]
+fn consecutive_quote_lines_keep_hard_breaks() {
+    let document = parse_markdown("> 第一行\n> 第二行\n");
+    document.validate().expect("valid DocIR");
+    let quote = match &document.blocks[0] {
+        Block::BlockQuote(quote) => quote,
+        other => panic!("expected a block quote, got {other:?}"),
+    };
+    assert_eq!(quote.blocks.len(), 1);
+    let paragraph = match &quote.blocks[0] {
+        Block::Paragraph(paragraph) => paragraph,
+        other => panic!("expected a paragraph, got {other:?}"),
+    };
+    assert!(
+        paragraph
+            .inlines
+            .iter()
+            .any(|inline| matches!(inline, Inline::LineBreak(_))),
+        "each `>` line is a hard break inside the quote"
+    );
+}
+
+#[test]
+fn a_table_inside_a_quote_is_a_table() {
+    let document = parse_markdown(
+        "> 参数说明：\n>\n> | 参数 | 默认 |\n> | --- | --- |\n> | compress_count | 5 |\n",
+    );
+    document.validate().expect("valid DocIR");
+    let quote = match &document.blocks[0] {
+        Block::BlockQuote(quote) => quote,
+        other => panic!("expected a block quote, got {other:?}"),
+    };
+    assert_eq!(quote.blocks.len(), 2, "one paragraph and one table");
+    let table = match &quote.blocks[1] {
+        Block::Table(table) => table,
+        other => panic!("expected a table, got {other:?}"),
+    };
+    assert_eq!(table.rows.len(), 2, "header plus one data row");
+    assert_eq!(table.rows[1].cells.len(), 2);
+}
+
+#[test]
 fn parses_ordered_lists_with_start() {
     let document = parse_markdown("3. 第三\n4. 第四\n");
     match &document.blocks[0] {

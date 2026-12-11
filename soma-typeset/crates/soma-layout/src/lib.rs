@@ -2277,6 +2277,13 @@ impl Builder<'_> {
                     }
                     let mut occupied = vec![vec![false; columns]; row_count];
                     let mut cells: Vec<TableCellLayout> = Vec::new();
+                    // The cell width is already the measure. A quote or list
+                    // around the table must not subtract its indent a second
+                    // time from every cell paragraph.
+                    let saved_extra_left = self.extra_left;
+                    let saved_extra_right = self.extra_right;
+                    self.extra_left = Width::ZERO;
+                    self.extra_right = Width::ZERO;
                     // Markers inside cells are collected while the cells are
                     // compiled and attached to the table once it is placed.
                     let outer_defer = self.defer_index;
@@ -2390,6 +2397,8 @@ impl Builder<'_> {
                     }
 
                     let cell_index_terms = core::mem::take(&mut self.pending_index);
+                    self.extra_left = saved_extra_left;
+                    self.extra_right = saved_extra_right;
                     self.defer_index = outer_defer;
 
                     // Row gaps are part of the row height (except above row 0).

@@ -166,6 +166,7 @@ only).
 | [0146](0146-template-presets-and-editor.md) | Studio built-in `novel` preset (serif, 10.5/1.8, 2em indent, 26 mm margins) with its own metrics table; tab-bar picker; editable YAML with named templates in `localStorage`; serif faces fetched only when used | Accepted |
 | [0147](0147-fold-ascii-punctuation-after-han.md) | Fold ASCII `, . : ; ! ?` to full-width forms after Han in a DocIR normaliser shared by MD/HTML/LaTeX/DOCX; skip code, math, URLs and digits; idempotent | Accepted |
 | [0148](0148-ai-authored-latex-math.md) | Accept the LaTeX vocabulary models emit (`\land`, `\nRightarrow`, `\boxed`, …); wrap long boxed callouts at the measure; shrink an overwide display formula to fit | Accepted |
+| [0149](0149-block-quotes-keep-lines-and-inner-blocks.md) | Parse a block quote's body as blocks; consecutive `>` lines are hard breaks, a blank `>` line starts a paragraph, and GFM tables/lists inside quotes keep their structure | Accepted |
 
 ## Rules
 
