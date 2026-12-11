@@ -70,14 +70,22 @@ metrics through `MathMetrics`, implemented by `MathAdapter` over the same
 | `\substack{a\\b}` | lines stacked centred on each other, `frac_gap` apart |
 | `\overbrace{x}`, `\underbrace{x}` | the font's brace glyph while the sideways stretch stays within 2000‰; wider bodies are assembled from rules (flat run, two hooks, a cusp) so the hooks never flatten |
 | `\overbrace{x}^{n}` | the label is centred over the brace, not set after it |
+| `\boxed{x}`, `\fbox{x}` | four rules form a frame with TeX's `\fboxsep`/`\fboxrule` proportions; a single long `\text{...}` body wraps at the display measure and stays inside the frame |
 | `\tag{A}`, `\tag*{A}` | this row's own label, in place of the automatic number (`\tag*` drops the parentheses); `$...$` inside the tag is maths |
 | `\notag`, `\nonumber` | this row takes no number, and does not use one up |
 | `\color{red} …`, `\color{#c00} …` | colours the rest of the group |
 
 Also mapped: Greek letters (lower and upper), `\le \ge \ne \equiv \approx \sim
-\propto`, arrows (`\to`, `\leftarrow`, `\Leftrightarrow`, …), set operators
-(`\in \subset \cup \cap \emptyset`, …), `\partial \nabla \infty`, `\cdots
-\ldots`, `\angle \perp \parallel`, `\cdot \times \div \pm \mp`.
+\propto`, arrows (`\to`, `\leftarrow`, `\Leftrightarrow`, `\nRightarrow`,
+…), logic (`\land \lor \lnot \implies \iff \therefore \because`), set
+operators (`\in \subset \cup \cap \emptyset \varnothing`, …), `\partial
+\nabla \infty`, `\cdots \ldots`, `\angle \perp \parallel`, `\cdot \times
+\div \pm \mp`.
+
+A display formula wider than the measure is re-laid at the largest size that
+fits (down to half its size). TeX would overfull the line; a generated
+`\text` chain or matrix instead stays inside the margins. Inline formulas are
+not scaled; they participate in line breaking as object atoms.
 
 Unsupported commands are a hard error: `MathError::UnsupportedCommand`. Layout
 catches it and keeps the text placeholder, so a formula outside the subset is

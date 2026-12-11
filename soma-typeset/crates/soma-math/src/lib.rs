@@ -200,6 +200,10 @@ pub struct MathStyle {
     /// Display style: big-operator limits stack above and below. Inline style
     /// keeps them to the right, as TeX's text style does.
     pub display: bool,
+    /// The measure a display formula may occupy. `None` means "unbounded";
+    /// only `\boxed{\text{...}}` consults it, to wrap a long callout instead of
+    /// running off the page. Inline formulas never set it.
+    pub max_width: Option<Width>,
     pub script_scale: u16,
     pub scriptscript_scale: u16,
     pub sup_shift: u16,
@@ -364,6 +368,7 @@ impl Default for MathStyle {
         Self {
             size: Width::EM,
             display: true,
+            max_width: None,
             script_scale: 700,
             scriptscript_scale: 500,
             sup_shift: 363,
@@ -675,6 +680,10 @@ pub enum Node {
         body: Box<Node>,
         over: bool,
     },
+    /// `\boxed{...}`: the body with a thin frame and a little padding.
+    Boxed {
+        body: Box<Node>,
+    },
     /// `\operatorname{...}` / `\operatorname*{...}`: upright text as an Op.
     OpName {
         text: String,
@@ -780,6 +789,7 @@ impl Node {
             Self::Tag { .. } | Self::NoTag => Class::Ord,
             Self::Accent { .. } => Class::Ord,
             Self::Bar { .. } => Class::Ord,
+            Self::Boxed { .. } => Class::Ord,
             Self::OpName { .. } => Class::Op,
             Self::Classed { class, .. } => *class,
             Self::Stack { .. } => Class::Ord,
@@ -1205,6 +1215,12 @@ impl Parser {
                             nodes.push(Node::Brace {
                                 body: Box::new(body),
                                 over: command == "overbrace",
+                            });
+                        }
+                        "boxed" | "fbox" => {
+                            let body = self.parse_group()?;
+                            nodes.push(Node::Boxed {
+                                body: Box::new(body),
                             });
                         }
                         "color" => {
@@ -1672,6 +1688,49 @@ fn split_matrix(body: &str) -> Vec<Vec<String>> {
     rows
 }
 
+fn text_run(node: &Node) -> Option<&str> {
+    match node {
+        Node::Symbol { text, .. } => Some(text),
+        Node::Group(nodes) if nodes.len() == 1 => text_run(&nodes[0]),
+        _ => None,
+    }
+}
+
+fn is_closing_mark(character: char) -> bool {
+    matches!(
+        character,
+        '，' | '。'
+            | '、'
+            | '；'
+            | '：'
+            | '！'
+            | '？'
+            | '）'
+            | '》'
+            | '」'
+            | '』'
+            | '”'
+            | '’'
+            | '…'
+            | ','
+            | '.'
+            | ';'
+            | ':'
+            | '!'
+            | '?'
+            | ')'
+            | ']'
+            | '}'
+    )
+}
+
+fn is_opening_mark(character: char) -> bool {
+    matches!(
+        character,
+        '（' | '《' | '「' | '『' | '“' | '‘' | '(' | '[' | '{'
+    )
+}
+
 fn class_of(text: &str) -> Class {
     match text {
         "+" | "-" | "−" | "±" | "×" | "·" | "/" => Class::Bin,
@@ -1703,6 +1762,29 @@ fn symbol(command: &str) -> Option<&'static str> {
         "Rightarrow" => "⇒",
         "Leftarrow" => "⇐",
         "Leftrightarrow" => "⇔",
+        "nRightarrow" => "⇏",
+        "nLeftarrow" => "⇍",
+        "nLeftrightarrow" => "⇎",
+        "implies" => "⇒",
+        "impliedby" => "⇐",
+        "iff" => "⇔",
+        "land" | "wedge" => "∧",
+        "lor" | "vee" => "∨",
+        "lnot" | "neg" => "¬",
+        "therefore" => "∴",
+        "because" => "∵",
+        "gets" => "←",
+        "mapsto" => "↦",
+        "longmapsto" => "⟼",
+        "varnothing" => "∅",
+        "top" => "⊤",
+        "bot" => "⊥",
+        "vdash" => "⊢",
+        "dashv" => "⊣",
+        "models" => "⊨",
+        "oplus" => "⊕",
+        "otimes" => "⊗",
+        "odot" => "⊙",
         "in" => "∈",
         "notin" => "∉",
         "subset" => "⊂",
@@ -2092,6 +2174,9 @@ impl Context<'_> {
             }
             Node::Bar { body, over } => {
                 self.bar(body, *over, size, baseline);
+            }
+            Node::Boxed { body } => {
+                self.boxed(body, size, baseline);
             }
             Node::OpName {
                 text,
@@ -2681,6 +2766,183 @@ impl Context<'_> {
             thickness: Width(rule),
         });
         self.cursor = body_x + width;
+    }
+
+    /// `\boxed` / `\fbox`: a thin frame with TeX's fboxsep/fboxrule
+    /// proportions. The body keeps its baseline; the frame is four rules, so
+    /// it participates in the formula's height and depth like any other ink.
+    /// When the body is a single long `\text{...}` run and the display measure
+    /// is known, the text wraps inside the frame instead of running off the
+    /// page.
+    fn boxed(&mut self, body: &Node, size: Width, baseline: i32) {
+        let (width, height, depth) = self.measure_ink(body, size);
+        // \fboxsep = 3pt and \fboxrule = 0.4pt at 10pt.
+        let padding = scale(size, 1200).max(1);
+        let thickness = scale(size, 160).max(1);
+        if let Some(limit) = self
+            .style
+            .max_width
+            .map(|max| max.0 - 2 * padding - 2 * thickness)
+        {
+            if width > limit {
+                if let Some(text) = text_run(body) {
+                    if let Some(lines) = self.wrap_text(text, size, limit) {
+                        if lines.len() > 1 {
+                            self.boxed_lines(&lines, size, baseline, padding, thickness);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        let outer_x = self.cursor;
+        self.node_with_x(body, size, baseline, outer_x + padding);
+        let outer_width = width + 2 * padding;
+        let top = baseline - height - padding;
+        let bottom = baseline + depth + padding;
+        self.rules.push(MathRule {
+            x: Width(outer_x),
+            y: Width(top - thickness),
+            width: Width(outer_width),
+            thickness: Width(thickness),
+        });
+        self.rules.push(MathRule {
+            x: Width(outer_x),
+            y: Width(bottom),
+            width: Width(outer_width),
+            thickness: Width(thickness),
+        });
+        self.rules.push(MathRule {
+            x: Width(outer_x),
+            y: Width(top),
+            width: Width(thickness),
+            thickness: Width(bottom - top),
+        });
+        self.rules.push(MathRule {
+            x: Width(outer_x + outer_width - thickness),
+            y: Width(top),
+            width: Width(thickness),
+            thickness: Width(bottom - top),
+        });
+        self.cursor = outer_x + outer_width;
+    }
+
+    /// Greedy line breaking for a callout's text. It prefers spaces inside a
+    /// Latin run and otherwise breaks between Han characters. A closing mark is
+    /// kept off the next line's head and an opening mark off this line's tail.
+    fn wrap_text(&self, text: &str, size: Width, limit: i32) -> Option<Vec<String>> {
+        let limit = limit.max(size.0);
+        let chars: Vec<char> = text.chars().collect();
+        let mut lines = Vec::new();
+        let mut start = 0;
+        while start < chars.len() {
+            while start < chars.len() && chars[start].is_whitespace() {
+                start += 1;
+            }
+            if start >= chars.len() {
+                break;
+            }
+            let mut end = start;
+            let mut last_space = None;
+            let mut line = String::new();
+            while end < chars.len() {
+                let character = chars[end];
+                let mut candidate = line.clone();
+                candidate.push(character);
+                if end > start && self.metrics.advance(&candidate, size).0 > limit {
+                    break;
+                }
+                if character == ' ' {
+                    last_space = Some(end);
+                }
+                line = candidate;
+                end += 1;
+            }
+            if end < chars.len() {
+                if let Some(space) = last_space {
+                    let latin = chars[start..end]
+                        .iter()
+                        .any(|character| character.is_ascii_alphanumeric());
+                    if latin && space > start {
+                        end = space;
+                    }
+                }
+                if end > start + 1 {
+                    let next = chars.get(end).copied();
+                    let previous = chars.get(end - 1).copied();
+                    if next.map(is_closing_mark).unwrap_or(false)
+                        || previous.map(is_opening_mark).unwrap_or(false)
+                    {
+                        end -= 1;
+                    }
+                }
+            }
+            let line: String = chars[start..end].iter().collect();
+            let line = line.trim_end().to_string();
+            if !line.is_empty() {
+                lines.push(line);
+            }
+            start = end.max(start + 1);
+        }
+        (!lines.is_empty()).then_some(lines)
+    }
+
+    /// Draw a wrapped callout: centred lines and a frame around all of them.
+    fn boxed_lines(
+        &mut self,
+        lines: &[String],
+        size: Width,
+        baseline: i32,
+        padding: i32,
+        thickness: i32,
+    ) {
+        let ascent = self.metrics.ascent(size).0.max(1);
+        let descent = self.metrics.descent(size).0.max(1);
+        let line_height = (ascent + descent).max(size.0);
+        let inner_width = lines
+            .iter()
+            .map(|line| self.metrics.advance(line, size).0)
+            .max()
+            .unwrap_or(0);
+        let count = lines.len() as i32;
+        let first_baseline = baseline - (count - 1) * line_height;
+        let outer_x = self.cursor;
+        for (index, line) in lines.iter().enumerate() {
+            self.items.push(MathItem::text(
+                line.clone(),
+                Width(outer_x + padding),
+                Width(first_baseline + index as i32 * line_height),
+                size,
+            ));
+        }
+        let outer_width = inner_width + 2 * padding;
+        let top = first_baseline - ascent - padding;
+        let bottom = baseline + descent + padding;
+        self.rules.push(MathRule {
+            x: Width(outer_x),
+            y: Width(top - thickness),
+            width: Width(outer_width),
+            thickness: Width(thickness),
+        });
+        self.rules.push(MathRule {
+            x: Width(outer_x),
+            y: Width(bottom),
+            width: Width(outer_width),
+            thickness: Width(thickness),
+        });
+        self.rules.push(MathRule {
+            x: Width(outer_x),
+            y: Width(top),
+            width: Width(thickness),
+            thickness: Width(bottom - top),
+        });
+        self.rules.push(MathRule {
+            x: Width(outer_x + outer_width - thickness),
+            y: Width(top),
+            width: Width(thickness),
+            thickness: Width(bottom - top),
+        });
+        self.cursor = outer_x + outer_width;
     }
 
     /// `\operatorname` and its starred form.

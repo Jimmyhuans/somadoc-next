@@ -171,6 +171,31 @@ fn dollar_math_does_not_eat_currency() {
 }
 
 #[test]
+fn latex_delimiters_become_math() {
+    let inlines = paragraph_inlines("前 \\(K\\) 后\n");
+    let inline = inlines
+        .iter()
+        .find_map(|inline| match inline {
+            Inline::Math(node) => Some(node),
+            _ => None,
+        })
+        .expect("\\(...\\) is inline math");
+    assert_eq!(inline.source, "K");
+
+    let document = parse_markdown("前文\n\n\\[\nD \\Leftarrow K \\land A\n\\]\n");
+    document.validate().expect("valid DocIR");
+    let display = document
+        .blocks
+        .iter()
+        .find_map(|block| match block {
+            Block::MathBlock(node) => Some(node),
+            _ => None,
+        })
+        .expect("\\[...\\] is a display block");
+    assert!(display.source.contains("\\land"));
+}
+
+#[test]
 fn display_math_and_latex_environments_become_blocks() {
     let source = r#"前文
 

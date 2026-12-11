@@ -181,6 +181,18 @@ fn greek_and_operators_are_mapped() {
 }
 
 #[test]
+fn logic_commands_are_mapped() {
+    let result = formula(r"K \land A \nRightarrow D");
+    let text: Vec<&str> = result
+        .items
+        .iter()
+        .map(|item| item.text.as_str())
+        .filter(|text| !text.is_empty())
+        .collect();
+    assert_eq!(text, vec!["K", "∧", "A", "⇏", "D"]);
+}
+
+#[test]
 fn unknown_commands_are_errors() {
     assert_eq!(
         parse(r"\unknown"),
@@ -977,6 +989,29 @@ fn overline_draws_one_rule_above_the_body() {
     let result = formula("\\overline{x}");
     assert_eq!(result.rules.len(), 1);
     assert!(result.rules[0].y.0 < 0);
+}
+
+#[test]
+fn boxed_draws_four_rules_around_the_body() {
+    let plain = formula("x");
+    let boxed = formula(r"\boxed{x}");
+    assert_eq!(boxed.rules.len(), 4);
+    assert!(boxed.width.0 > plain.width.0);
+    assert!(boxed.height.0 > plain.height.0);
+    assert!(boxed.depth.0 > plain.depth.0);
+}
+
+#[test]
+fn a_long_boxed_text_wraps_at_the_measure() {
+    let style = MathStyle {
+        max_width: Some(Width(20_000)),
+        ..MathStyle::default()
+    };
+    let nodes = parse(r"\boxed{\text{这是一段很长的文字}}").expect("parse");
+    let result = lay_out(&nodes, style.size, &style, &TestMetrics);
+    assert!(result.width.0 <= 20_000);
+    assert!(result.items.len() > 1, "the callout text wraps");
+    assert_eq!(result.rules.len(), 4, "the frame stays four rules");
 }
 
 #[test]

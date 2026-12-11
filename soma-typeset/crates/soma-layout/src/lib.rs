@@ -4485,7 +4485,13 @@ impl Builder<'_> {
             return self.tikz_item(node, source, style_id);
         }
         let computed = self.computed(style_id);
-        let mut layout = math::display(source, &computed, self.metrics, style_id)?;
+        let mut layout = math::display_with_width(
+            source,
+            &computed,
+            self.metrics,
+            style_id,
+            Some(self.content_width),
+        )?;
         let pattern = self
             .numbering
             .equations

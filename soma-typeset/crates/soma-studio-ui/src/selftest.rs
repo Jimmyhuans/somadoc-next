@@ -82,6 +82,8 @@ async fn run(studio: Studio, only: Option<String>) {
             emit(&document, &lines);
             lines.push(s17(studio).await);
             emit(&document, &lines);
+            lines.push(s18(&document, studio).await);
+            emit(&document, &lines);
         } else {
             lines.push(s2(&document, studio).await);
             emit(&document, &lines);
@@ -1281,6 +1283,53 @@ async fn s17(studio: Studio) -> String {
     state::select_template(studio, "plex");
     let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
     outcome
+}
+
+/// Local mode: an AI-style Markdown answer with `\(...\)`, `\[...\]`,
+/// `\land` and a long `\boxed{\text{...}}` must reach the proof as maths, not
+/// as literal source.
+async fn s18(document: &Document, studio: Studio) -> String {
+    let original = studio.source.get_untracked();
+    state::set_mode(studio, Mode::Split);
+    studio.source_open.set(true);
+    let sample = r"# AI 数学
+
+企业有 \(K\)，并且：
+
+\[
+D \Leftarrow K \land A \land O \land F \land S \land R
+\]
+
+\[
+\boxed{\text{企业更懂行业为真；企业能自己做出来为假，除非六条件同时成立。}}
+\]
+";
+    studio.source.set(String::from(sample));
+    let before = studio.build_seq.get_untracked();
+    state::rebuild_now(studio);
+    let ready = wait_for(
+        || {
+            studio.build_seq.get_untracked() > before
+                && !studio.building.get_untracked()
+                && studio.build_error.get_untracked().is_none()
+        },
+        80,
+    )
+    .await;
+    TimeoutFuture::new(160).await;
+    let text = compact_text(&proof_text(document, 2));
+    let symbols = text.contains('⇐') && text.contains('∧');
+    let framed = text.contains("企业更懂行业为真");
+    let no_source = !text.contains("\\land") && !text.contains("\\boxed");
+    let ok = ready && symbols && framed && no_source;
+    let detail = format!(
+        "构建 {ready} · ⇐∧ {symbols} · 框内文字 {framed} · 无源码回退 {no_source} · 文本 {} 字",
+        text.chars().count()
+    );
+    studio.source.set(original);
+    state::rebuild_now(studio);
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    result("S18", ok, detail)
 }
 
 /// Local mode: the PDF must be written by wasm, not by Axum. Runs before S2

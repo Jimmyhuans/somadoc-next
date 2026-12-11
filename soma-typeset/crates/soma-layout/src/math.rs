@@ -148,10 +148,42 @@ pub fn display(
     metrics: &dyn Metrics,
     style: StyleId,
 ) -> Option<MathLayout> {
+    display_with_width(source, computed, metrics, style, None)
+}
+
+/// Lay out a display formula with the measure it has to fit. An overwide
+/// formula is re-laid at a smaller size; a long `\boxed{\text{...}}` callout
+/// wraps inside its frame instead. Inline formulas use their own path.
+pub fn display_with_width(
+    source: &str,
+    computed: &ComputedStyle,
+    metrics: &dyn Metrics,
+    style: StyleId,
+    max_width: Option<Width>,
+) -> Option<MathLayout> {
     let adapter = MathAdapter::new(metrics, style, computed);
     let mut math_style = style_for(computed);
+    math_style.max_width = max_width;
     math_style.apply_params(&adapter);
-    soma_math::layout(source, &math_style, &adapter).ok()
+    let layout = soma_math::layout(source, &math_style, &adapter).ok()?;
+    let Some(max) = max_width else {
+        return Some(layout);
+    };
+    // A long generated formula (a chain of `\text` terms, a wide matrix) must
+    // not run into the margin. Re-lay it out at the largest size that fits,
+    // with a 1% safety gap. Below 40% of the requested size the formula would
+    // stop being readable; leave the overflow for that extreme case.
+    let target = max.0 * 990 / 1000;
+    if layout.width.0 > target && layout.width.0 > 0 {
+        let smaller =
+            (math_style.size.0 as i64 * i64::from(target) / i64::from(layout.width.0)) as i32;
+        if smaller * 5 >= math_style.size.0 * 2 && smaller < math_style.size.0 {
+            let mut shrunk = math_style;
+            shrunk.size = Width(smaller.max(1));
+            return soma_math::layout(source, &shrunk, &adapter).ok();
+        }
+    }
+    Some(layout)
 }
 
 /// Lay out an inline formula in text style. See [`display`] for the error path.
@@ -449,5 +481,23 @@ mod tests {
         // x, +, 1 with one relation gap.
         assert_eq!(layout.items.len(), 3);
         assert!(layout.width.0 > Width::EM.0 * 2);
+    }
+
+    #[test]
+    fn a_wide_display_formula_shrinks_to_the_measure() {
+        let computed = ComputedStyle::base();
+        let full = display("x+x+x+x+x+x", &computed, &Fixed, StyleId(0)).unwrap();
+        let target = Width(full.width.0 / 2);
+        let fitted =
+            display_with_width("x+x+x+x+x+x", &computed, &Fixed, StyleId(0), Some(target)).unwrap();
+        assert!(
+            fitted.width.0 <= target.0,
+            "full {} target {} fitted {} size {}",
+            full.width.0,
+            target.0,
+            fitted.width.0,
+            fitted.items[0].size.0
+        );
+        assert!(fitted.items[0].size.0 < full.items[0].size.0);
     }
 }

@@ -128,7 +128,7 @@ if command -v chromium >/dev/null 2>&1; then
         > "$WORK/dom.html" 2>"$WORK/chrome.err" || true
     grep -oE 'S[0-9]+\|(ok|fail)\|[^<]*' "$WORK/dom.html" > "$WORK/results.txt" || true
     cat "$WORK/results.txt"
-    for id in S1 S3 S4 S5 S6 S7 S8 S9 S10 S12 S13 S14 S15 S16 S17; do
+    for id in S1 S3 S4 S5 S6 S7 S8 S9 S10 S12 S13 S14 S15 S16 S17 S18; do
         if ! grep -q "^$id|ok|" "$WORK/results.txt"; then
             fail "$id missing or failed"
         fi
