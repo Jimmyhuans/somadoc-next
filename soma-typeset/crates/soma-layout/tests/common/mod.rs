@@ -67,6 +67,10 @@ styles:
       element: footnote
     declarations:
       font-size: 8pt
+  - selector:
+      element: code
+    declarations:
+      font-size: 9pt
 "#;
 
 pub fn template(source: &str) -> Template {

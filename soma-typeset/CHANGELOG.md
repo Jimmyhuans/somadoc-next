@@ -2,6 +2,11 @@
 
 ## Unreleased — 2026-12-11
 
+- A continued table now prints `续表` at the top-left of the next page, repeats
+  the header below it, and closes the page where it was cut with the table's
+  outer rule. Table bands that would leave fewer than two body rows pay the
+  club penalty. A code panel that fits stays atomic; a panel taller than a page
+  splits at measured line boundaries into page-sized panels (ADR-0150).
 - Markdown math now accepts the LaTeX vocabulary models commonly emit:
   `\land`, `\lor`, `\lnot`, `\nRightarrow`, `\implies`, `\iff`,
   `\therefore`, `\because`, `\boxed` and friends. `\boxed{\text{...}}`

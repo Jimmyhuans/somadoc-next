@@ -248,7 +248,9 @@ The script runs:
     diagnostics, the template picker with its metrics swap, saving/deleting a
     custom template, a serif PDF with a title, an AI-style Markdown answer
     with `\(...\)`, `\[...\]`, `\land` and a long `\boxed{\text{...}}`,
-    and a quote that keeps its source lines and parses an inner table.
+    and a quote that keeps its source lines and parses an inner table. The
+    local browser run also checks a continued table (续表 + repeated header) and
+    a code panel taller than a page (it splits, never clips).
 
 CI calls the same script, so a local pass and CI pass mean the same thing.
 

@@ -7,7 +7,7 @@ use soma_core::{Metrics, StyleId};
 use soma_doc::block::Heading;
 use soma_doc::node::NodeMeta;
 use soma_doc::Block;
-use soma_layout::{layout, StyledMetrics, TableMetrics};
+use soma_layout::{layout, StyledMetrics, TableMetrics, TextSource};
 use soma_metrics::MetricsTable;
 
 fn scale(value: i32, size: i32) -> i32 {
@@ -81,15 +81,12 @@ fn inline_code_is_measured_with_the_code_style() {
     let layout = layout(&doc, &styled, &metrics, &engine()).expect("layout");
     let advance = layout.pages[0].blocks[0].lines[0].line.boxes[0].advance.0;
 
-    let code_style = styled
-        .table()
-        .styles()
-        .iter()
-        .position(|style| style.font_size.0 < styled.table().styles()[0].font_size.0)
-        .map(|index| StyleId(index as u16));
-    let Some(code_style) = code_style else {
-        return; // the fixture has one size; nothing to distinguish
-    };
+    let block = &layout.pages[0].blocks[0];
+    let atom = block.lines[0].line.boxes[0].atom;
+    let code_style = layout
+        .text
+        .atom_style(block.node, atom)
+        .unwrap_or(StyleId(0));
     assert_eq!(advance, metrics.advance("MMMM", code_style).0);
     assert!(
         advance < metrics.advance("MMMM", StyleId(0)).0,

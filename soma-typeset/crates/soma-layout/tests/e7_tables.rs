@@ -186,9 +186,20 @@ fn a_repeated_header_appears_on_every_table_page() {
             .iter()
             .find(|block| block_text(&layout, block) == "表头")
             .unwrap_or_else(|| panic!("page {} has no repeated header", page.number));
+        let label = page
+            .blocks
+            .iter()
+            .find(|block| block_text(&layout, block) == "续表");
+        let offset = if page.number == 1 {
+            0
+        } else {
+            let label = label.unwrap_or_else(|| panic!("page {} has no 续表", page.number));
+            assert_eq!(label.y.0, 0, "续表 sits at the page's top-left");
+            label.height.0
+        };
         assert_eq!(
-            header.y.0, 0,
-            "without rules the repeated header starts at the page top"
+            header.y.0, offset,
+            "the repeated header starts below the 续表 marker"
         );
         assert_eq!(block_text(&layout, header), "表头");
         let first_content = cells
@@ -239,6 +250,12 @@ fn a_repeated_header_keeps_its_rules_on_continuation_pages() {
             .iter()
             .min_by_key(|block| block.y.0)
             .unwrap_or_else(|| panic!("page {} has no table cells", page.number));
+        let label = page
+            .blocks
+            .iter()
+            .find(|block| block_text(&layout, block) == "续表")
+            .unwrap_or_else(|| panic!("page {} has no 续表", page.number));
+        assert_eq!(label.y.0, 0, "续表 sits at the page's top-left");
         assert_eq!(
             block_text(&layout, first),
             "表头",
@@ -248,10 +265,24 @@ fn a_repeated_header_keeps_its_rules_on_continuation_pages() {
         assert!(
             page.blocks
                 .iter()
-                .any(|block| block.kind == BoxKind::TableRule && block.y.0 == 0),
+                .any(|block| { block.kind == BoxKind::TableRule && block.y.0 == label.height.0 }),
             "page {} must redraw the table's top rule above the header",
             page.number
         );
+        if page.number < layout.page_count() {
+            let last_bottom = cells
+                .iter()
+                .map(|block| block.y.0 + block.height.0)
+                .max()
+                .unwrap_or(0);
+            assert!(
+                page.blocks
+                    .iter()
+                    .any(|block| block.kind == BoxKind::TableRule && block.y.0 >= last_bottom),
+                "page {} closes a continued table band with an outer rule",
+                page.number
+            );
+        }
     }
 }
 

@@ -1379,15 +1379,24 @@ struct TableContext {
     id: u16,
     /// First row index of this group.
     row: u32,
+    /// Total rows in the table (header included).
+    row_count: u32,
     /// Number of leading header rows.
     header_rows: u32,
     header_height: Width,
+    /// Height of the "续表" marker shown above a repeated header.
+    continuation_height: Width,
 }
 
 /// A repeated header block set, stored once per table.
 struct TableHeader {
     blocks: Vec<PlacedBlock>,
     height: Width,
+    /// "续表" marker blocks, placed at the top-left of a continuation page.
+    continuation: Vec<PlacedBlock>,
+    continuation_height: Width,
+    /// A bottom rule for a page that cuts a table before its last row.
+    end_rule: Vec<PlacedBlock>,
 }
 
 /// One laid-out table cell before row heights are resolved.
@@ -2131,11 +2140,12 @@ impl Builder<'_> {
                 }
                 Block::CodeBlock(node) => {
                     let style = self.style(node.meta.id, fallback);
-                    if let Some(item) =
-                        self.code_item(node.meta.id, node.lang.as_deref(), &node.value, style)?
-                    {
-                        items.push(item);
-                    }
+                    items.extend(self.code_items(
+                        node.meta.id,
+                        node.lang.as_deref(),
+                        &node.value,
+                        style,
+                    )?);
                 }
                 Block::Diagram(node) => {
                     let style = self.style(node.meta.id, fallback);
@@ -2626,10 +2636,49 @@ impl Builder<'_> {
                                 .cloned(),
                         );
                     }
+                    // "续表" is page furniture, not part of the table geometry:
+                    // it is placed only when the table actually continues.
+                    let continuation_style = self.styled.table_continuation_style();
+                    let continuation_inline = Inline::Text(soma_doc::Text::new(
+                        soma_doc::NodeMeta::synthesized(),
+                        "续表",
+                    ));
+                    let mut continuation_blocks = Vec::new();
+                    let mut continuation_height = Width::ZERO;
+                    if let Some(item) = self.paragraph_item(
+                        node.meta.id,
+                        BoxKind::Paragraph,
+                        &[continuation_inline],
+                        continuation_style,
+                    )? {
+                        continuation_height = item.height;
+                        continuation_blocks = item.blocks;
+                    }
+                    // A table cut by a page break gets an outer rule at the cut.
+                    // The last part already carries the table's own bottom rule.
+                    let end_rule_height = if rules.outer_rule.0 > 0 {
+                        rules.outer_rule
+                    } else {
+                        rules.rule
+                    };
+                    let mut end_rule = Vec::new();
+                    if end_rule_height.0 > 0 {
+                        push_horizontal_rule(
+                            &mut end_rule,
+                            pen,
+                            Width(table_left),
+                            Width::ZERO,
+                            table_width,
+                            end_rule_height,
+                        );
+                    }
                     let table_id = self.tables.len().min(u16::MAX as usize) as u16;
                     self.tables.push(TableHeader {
                         blocks: header_blocks,
                         height: header_height,
+                        continuation: continuation_blocks,
+                        continuation_height,
+                        end_rule,
                     });
 
                     // A page break may fall between rows unless a rowspan
@@ -2711,8 +2760,10 @@ impl Builder<'_> {
                         table: Some(TableContext {
                             id: table_id,
                             row: 0,
+                            row_count: row_count as u32,
                             header_rows: header_rows as u32,
                             header_height,
+                            continuation_height,
                         }),
                     });
 
@@ -3726,6 +3777,93 @@ impl Builder<'_> {
                 ruby: Vec::new(),
             }],
         }))
+    }
+
+    /// Split a code panel that is taller than one page into page-sized panels.
+    /// A code block that fits stays one atomic panel; only a block that cannot
+    /// fit any page is cut, so a normal panel is never orphaned.
+    fn code_items(
+        &mut self,
+        node: NodeId,
+        lang: Option<&str>,
+        value: &str,
+        style_id: StyleId,
+    ) -> Result<Vec<FlowItem>, LayoutError> {
+        let Some(item) = self.code_item(node, lang, value, style_id)? else {
+            return Ok(Vec::new());
+        };
+        if item.height.0 <= self.page_height.0 {
+            return Ok(vec![item]);
+        }
+        let computed = self.computed(style_id);
+        let pad_top = computed.padding_top;
+        let pad_bottom = computed.padding_bottom;
+        let available = (self.page_height.0 - pad_top.0 - pad_bottom.0).max(1);
+        let mut block = item.blocks[0].clone();
+        let lines = core::mem::take(&mut block.lines);
+        if lines.is_empty() {
+            return Ok(vec![item]);
+        }
+        // The gap after the language label belongs to the first line's slice;
+        // using source-line y differences keeps it on the first panel only.
+        let mut effective = Vec::with_capacity(lines.len());
+        for index in 0..lines.len() {
+            let top = lines[index].y.0;
+            let bottom = if index + 1 < lines.len() {
+                lines[index + 1].y.0
+            } else {
+                block.height.0 - pad_bottom.0
+            };
+            effective.push((bottom - top).max(1));
+        }
+        let mut ranges = Vec::new();
+        let mut start = 0usize;
+        let mut used = 0i32;
+        for (index, height) in effective.iter().enumerate() {
+            if index > start && used + *height > available {
+                ranges.push((start, index));
+                start = index;
+                used = 0;
+            }
+            used += *height;
+        }
+        ranges.push((start, lines.len()));
+
+        let last_range = ranges.len() - 1;
+        let mut out = Vec::with_capacity(ranges.len());
+        for (range_index, (start, end)) in ranges.into_iter().enumerate() {
+            let mut chunk_lines = Vec::with_capacity(end - start);
+            let mut y = 0i32;
+            for index in start..end {
+                let mut line = lines[index].clone();
+                line.y = Width(pad_top.0 + y);
+                y += effective[index];
+                chunk_lines.push(line);
+            }
+            let height = Width(pad_top.0 + y + pad_bottom.0);
+            let mut chunk = block.clone();
+            chunk.lines = chunk_lines;
+            chunk.height = height;
+            out.push(FlowItem {
+                blocks: vec![chunk],
+                height,
+                before: item.before,
+                after: if range_index == last_range {
+                    item.after
+                } else {
+                    Glue::ZERO
+                },
+                keep_with_next: false,
+                page_break_before: range_index == 0 && item.page_break_before,
+                forced_break: false,
+                section_start: false,
+                footnotes: Vec::new(),
+                parts: Vec::new(),
+                master: item.master,
+                table: None,
+            });
+        }
+        Ok(out)
     }
 
     fn object_item(

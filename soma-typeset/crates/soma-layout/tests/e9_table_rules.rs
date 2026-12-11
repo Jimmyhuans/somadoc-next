@@ -98,9 +98,20 @@ fn rules_bracket_every_row_and_repeat_on_continuation_pages() {
         let cells = of_kind(&layout, page, BoxKind::TableCell);
         assert!(!cells.is_empty(), "page {page} has cells");
 
-        // The repeated header: outer rule, header cell, header rule.
+        // The repeated header: 续表, outer rule, header cell, header rule.
+        let label = layout.pages[page]
+            .blocks
+            .iter()
+            .find(|block| block_text(&layout, block) == "续表");
+        let offset = if page == 0 {
+            0
+        } else {
+            let label = label.unwrap_or_else(|| panic!("page {page} has no 续表"));
+            assert_eq!(label.y.0, 0);
+            label.height.0
+        };
         let top = rules[0];
-        assert_eq!(top.y.0, 0, "page {page} starts with the outer rule");
+        assert_eq!(top.y.0, offset, "page {page} starts its rules below 续表");
         assert_eq!(top.height.0, OUTER);
         assert_eq!(top.x.0, 0);
         assert_eq!(top.width.0, content_width);
@@ -109,10 +120,14 @@ fn rules_bracket_every_row_and_repeat_on_continuation_pages() {
             .iter()
             .find(|block| block_text(&layout, block) == "表头")
             .unwrap_or_else(|| panic!("page {page} repeats the header"));
-        assert_eq!(header.y.0, OUTER + SEP, "header sits below the outer rule");
+        assert_eq!(
+            header.y.0,
+            offset + OUTER + SEP,
+            "header sits below the outer rule"
+        );
 
         let header_rule = rules[1];
-        assert_eq!(header_rule.y.0, OUTER + SEP + LINE + SEP);
+        assert_eq!(header_rule.y.0, offset + OUTER + SEP + LINE + SEP);
         assert_eq!(header_rule.height.0, HEADER_RULE);
         assert_eq!(header_rule.width.0, content_width);
 
@@ -122,26 +137,21 @@ fn rules_bracket_every_row_and_repeat_on_continuation_pages() {
             .collect();
         assert!(!body.is_empty(), "page {page} has body rows");
         assert!(
-            body[0].y.0 >= OUTER + SEP + LINE + SEP + HEADER_RULE + SEP,
+            body[0].y.0 >= offset + OUTER + SEP + LINE + SEP + HEADER_RULE + SEP,
             "body starts below the header rule and its separation"
         );
 
-        // Each body row carries its own trailing rule; the last page ends
-        // with the outer bottom rule instead of an internal one.
+        // Each body row carries its own trailing rule. A page that cuts the
+        // table adds the outer rule again at the cut, so the last rule of every
+        // page is the outer one.
+        let last_page = page + 1 == layout.pages.len();
         assert_eq!(
             rules.len(),
-            2 + body.len(),
-            "page {page} has one rule per body row"
+            2 + body.len() + if last_page { 0 } else { 1 },
+            "page {page} has one rule per body row plus the cut rule"
         );
         let last_rule = rules.last().unwrap();
-        assert_eq!(
-            last_rule.height.0,
-            if page + 1 == layout.pages.len() {
-                OUTER
-            } else {
-                RULE
-            }
-        );
+        assert_eq!(last_rule.height.0, OUTER);
     }
 
     assert!(layout.pages.iter().all(|page| !page.overflow));

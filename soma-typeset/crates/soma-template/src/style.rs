@@ -354,6 +354,9 @@ pub struct StyledDoc {
     figure_caption_style: StyleId,
     /// Style for generated table captions (`element: tableCaption`).
     table_caption_style: StyleId,
+    /// Style for the "续表" marker on a continued table page
+    /// (`element: tableContinuation`).
+    table_continuation_style: StyleId,
     /// Style for the generated language tag inside a code panel.
     code_label_style: StyleId,
     /// Style for generated index entries (`element: indexEntry`).
@@ -489,6 +492,11 @@ impl StyledDoc {
     /// Style of generated table captions.
     pub fn table_caption_style(&self) -> StyleId {
         self.table_caption_style
+    }
+
+    /// Style of the "续表" marker on a continued table page.
+    pub fn table_continuation_style(&self) -> StyleId {
+        self.table_continuation_style
     }
 
     /// Style of the generated language tag inside a code panel.
@@ -731,6 +739,16 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
     let folio_style = intern_element(&mut resolver, "folio", &root)?;
     let figure_caption_style = intern_element(&mut resolver, "figureCaption", &root)?;
     let table_caption_style = intern_element(&mut resolver, "tableCaption", &root)?;
+    // A continuation marker is page furniture: smaller than the body, flush
+    // left, with a little air before the repeated header. A template can
+    // override it with `element: tableContinuation`.
+    let mut continuation_base = ComputedStyle::inherited_from(&root);
+    continuation_base.font_size = Width(root.font_size.0 * 4 / 5);
+    continuation_base.align = Align::Left;
+    continuation_base.space_before = Width::ZERO;
+    continuation_base.space_after = Width(root.font_size.0 / 4);
+    let table_continuation_style =
+        intern_element_from(&mut resolver, "tableContinuation", &continuation_base)?;
     let code_label_style = intern_element(&mut resolver, "codeLabel", &root)?;
     let index_style = intern_element(&mut resolver, "indexEntry", &root)?;
     let index_title_style = intern_element(&mut resolver, "indexTitle", &root)?;
@@ -781,6 +799,7 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         layout_mode: template.layout,
         figure_caption_style,
         table_caption_style,
+        table_continuation_style,
         code_label_style,
         index_style,
         index_title_style,

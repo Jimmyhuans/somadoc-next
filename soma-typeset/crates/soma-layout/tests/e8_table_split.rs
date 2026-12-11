@@ -105,9 +105,20 @@ fn a_long_table_splits_across_pages_without_losing_rows() {
             "page {} repeats the header once",
             page.number
         );
+        let label = page
+            .blocks
+            .iter()
+            .find(|block| block_text(&layout, block) == "续表");
+        let offset = if page_index == 0 {
+            0
+        } else {
+            let label = label.unwrap_or_else(|| panic!("page {} has no 续表", page.number));
+            assert_eq!(label.y.0, 0);
+            label.height.0
+        };
         assert_eq!(
-            headers[0].y.0, 0,
-            "without rules the repeated header starts at the page top"
+            headers[0].y.0, offset,
+            "without rules the repeated header starts below 续表"
         );
         let first_body = cells
             .iter()

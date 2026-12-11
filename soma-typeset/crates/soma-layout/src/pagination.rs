@@ -66,6 +66,21 @@ fn push_item(out: &mut Vec<VItem>, index: usize, item: &FlowItem, params: Vertic
             Some(table) if table.header_rows > 0 && part_index == 0 && last > 0 => {
                 penalty += params.club_penalty;
             }
+            // A page should not end after a single body row. Charge the club
+            // penalty when this part would leave fewer than two body rows on
+            // the page; the last part is allowed to be short.
+            Some(table) if part_index < last => {
+                let next_row = item
+                    .parts
+                    .get(part_index + 1)
+                    .map(|next| next.row)
+                    .unwrap_or(table.row_count);
+                let body_start = table.header_rows.max(part.row);
+                let body_rows = next_row.saturating_sub(body_start);
+                if body_rows < 2 {
+                    penalty += params.club_penalty;
+                }
+            }
             Some(_) => {}
             None => {
                 if part_index == 0 && last > 0 {
@@ -113,9 +128,10 @@ fn push_item(out: &mut Vec<VItem>, index: usize, item: &FlowItem, params: Vertic
 /// middle of a table.
 pub(crate) fn header_reserve(item: &VItem) -> Width {
     match item.table {
-        Some(table) if table.header_rows > 0 && table.row >= table.header_rows => {
-            table.header_height
-        }
+        // A page that starts in the middle of a table repeats the header and
+        // prints the "续表" marker above it. A table without a header still
+        // gets the marker.
+        Some(table) if table.row > 0 => Width(table.header_height.0 + table.continuation_height.0),
         _ => Width::ZERO,
     }
 }
@@ -523,10 +539,15 @@ pub(crate) fn assemble_page_blocks(
     if reserve.0 > 0 {
         if let Some(table) = vertical[start].table {
             if let Some(header) = tables.get(table.id as usize) {
-                for block in &header.blocks {
+                for block in &header.continuation {
                     blocks.push(block.clone());
                 }
-                used = header.height;
+                for block in &header.blocks {
+                    let mut placed = block.clone();
+                    placed.y = placed.y + header.continuation_height;
+                    blocks.push(placed);
+                }
+                used = Width(header.height.0 + header.continuation_height.0);
             }
         }
     }
@@ -602,6 +623,25 @@ pub(crate) fn assemble_page_blocks(
                 let mut placed = block.clone();
                 placed.y = placed.y - cut + top;
                 blocks.push(placed);
+            }
+            // The table continues on the next page: close this band with the
+            // table's outer rule, so the last line on the page is not a bare
+            // row hanging at the margin.
+            if vertical
+                .get(run)
+                .map(|next| next.item == item_index)
+                .unwrap_or(false)
+            {
+                if let Some(table) = item.table {
+                    if let Some(header) = tables.get(table.id as usize) {
+                        let rule_y = Width(top.0 + (cut_end.0 - cut.0).max(0));
+                        for block in &header.end_rule {
+                            let mut placed = block.clone();
+                            placed.y = placed.y + rule_y;
+                            blocks.push(placed);
+                        }
+                    }
+                }
             }
             index = run;
             continue;

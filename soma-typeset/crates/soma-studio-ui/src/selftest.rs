@@ -86,6 +86,10 @@ async fn run(studio: Studio, only: Option<String>) {
             emit(&document, &lines);
             lines.push(s19(studio).await);
             emit(&document, &lines);
+            lines.push(s20(&document, studio).await);
+            emit(&document, &lines);
+            lines.push(s21(&document, studio).await);
+            emit(&document, &lines);
         } else {
             lines.push(s2(&document, studio).await);
             emit(&document, &lines);
@@ -1388,6 +1392,79 @@ async fn s19(studio: Studio) -> String {
         format!(
             "构建 {ready} · 引用块 {blocks} · 硬换行 {breaks} · 表格行 {rows} · seq {before}->{seq} · building {building} · error {failure}"
         ),
+    )
+}
+
+/// Local mode: a long table prints 续表 on its continuation page and keeps
+/// the last row; a tall code panel is split instead of clipped.
+async fn s20(document: &Document, studio: Studio) -> String {
+    let original = studio.source.get_untracked();
+    let mut source = String::from("| 序号 | 说明 |\n| --- | --- |\n");
+    for index in 0..80 {
+        source.push_str(&format!(
+            "| {index} | 第{index}行的说明文字，用于撑高表格。 |\n"
+        ));
+    }
+    studio.source.set(source);
+    let before = studio.build_seq.get_untracked();
+    state::rebuild_now(studio);
+    let ready = wait_for(
+        || {
+            studio.build_seq.get_untracked() > before
+                && !studio.building.get_untracked()
+                && studio.build_error.get_untracked().is_none()
+        },
+        80,
+    )
+    .await;
+    TimeoutFuture::new(160).await;
+    let pages = studio.page_count();
+    let text = compact_text(&proof_text(document, pages.min(4)));
+    let label = text.contains("续表");
+    let last_row = text.contains("第79行");
+    let ok = ready && pages >= 2 && label && last_row;
+    studio.source.set(original);
+    state::rebuild_now(studio);
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    result(
+        "S20",
+        ok,
+        format!("构建 {ready} · 页 {pages} · 续表 {label} · 末行 {last_row}"),
+    )
+}
+
+async fn s21(document: &Document, studio: Studio) -> String {
+    let original = studio.source.get_untracked();
+    let mut source = String::from("```rust\n");
+    for index in 0..120 {
+        source.push_str(&format!("let value_{index} = {index};\n"));
+    }
+    source.push_str("```\n");
+    studio.source.set(source);
+    let before = studio.build_seq.get_untracked();
+    state::rebuild_now(studio);
+    let ready = wait_for(
+        || {
+            studio.build_seq.get_untracked() > before
+                && !studio.building.get_untracked()
+                && studio.build_error.get_untracked().is_none()
+        },
+        80,
+    )
+    .await;
+    TimeoutFuture::new(160).await;
+    let pages = studio.page_count();
+    let text = compact_text(&proof_text(document, pages.min(3)));
+    let first = text.contains("value_0");
+    let last = text.contains("value_119");
+    let ok = ready && pages >= 2 && first && last;
+    studio.source.set(original);
+    state::rebuild_now(studio);
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    result(
+        "S21",
+        ok,
+        format!("构建 {ready} · 页 {pages} · 首行 {first} · 末行 {last}"),
     )
 }
 
