@@ -359,6 +359,9 @@ pub struct StyledDoc {
     table_continuation_style: StyleId,
     /// Style for the generated language tag inside a code panel.
     code_label_style: StyleId,
+    /// Style for the "（续）" badge on a continued code panel
+    /// (`element: codeContinuation`).
+    code_continuation_style: StyleId,
     /// Style for generated index entries (`element: indexEntry`).
     index_style: StyleId,
     /// Style for the index heading (`element: indexTitle`).
@@ -502,6 +505,11 @@ impl StyledDoc {
     /// Style of the generated language tag inside a code panel.
     pub fn code_label_style(&self) -> StyleId {
         self.code_label_style
+    }
+
+    /// Style of the "（续）" badge on a continued code panel.
+    pub fn code_continuation_style(&self) -> StyleId {
+        self.code_continuation_style
     }
 
     /// Style of generated index entries.
@@ -749,7 +757,20 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
     continuation_base.space_after = Width(root.font_size.0 / 4);
     let table_continuation_style =
         intern_element_from(&mut resolver, "tableContinuation", &continuation_base)?;
-    let code_label_style = intern_element(&mut resolver, "codeLabel", &root)?;
+    // A continued code panel repeats the language tag in its top-right corner
+    // with "（续）" appended. Both use the code label's look; a template can
+    // override the badge with `element: codeContinuation`.
+    let code_label = resolver.compute(
+        "codeLabel",
+        None,
+        &[],
+        None,
+        ComputedStyle::inherited_from(&root),
+        &[],
+    )?;
+    let code_label_style = resolver.table.intern(code_label.clone());
+    let code_continuation_style =
+        intern_element_from(&mut resolver, "codeContinuation", &code_label)?;
     let index_style = intern_element(&mut resolver, "indexEntry", &root)?;
     let index_title_style = intern_element(&mut resolver, "indexTitle", &root)?;
 
@@ -801,6 +822,7 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         table_caption_style,
         table_continuation_style,
         code_label_style,
+        code_continuation_style,
         index_style,
         index_title_style,
         cover_styles,

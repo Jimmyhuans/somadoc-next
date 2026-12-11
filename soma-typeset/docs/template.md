@@ -290,6 +290,9 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 - `codeBlock` 的 `code-label: true` 在右上角画围栏 info string 的大写标签；
   标签样式是 `element: codeLabel`（Plex：7.5pt / 1.2 / 0.08em / `#666`），
   不参与代码断行，也不改变代码行的起点。`text` / `plain` 不画。
+- 高于版心的代码块按实测行高分页；续页在右上角重复语言标签并追加 `（续）`，
+  样式用 `element: codeContinuation`（默认继承 `codeLabel`）。续页标记占用
+  该页的一行高度，不参与代码断行。
 
 因此三种渲染器只画背景矩形和已有坐标，不再各自计算内边距。Plex 参考模板的
 值取自 Rust book：`background: "#f6f7f6"`，水平 `0.8em`（代码字号）、
@@ -450,4 +453,8 @@ Plex 仍是默认预设，页面计数与模板哈希测试不受影响（ADR-01
 表格跨页时，续页左上角由布局生成一个 `续表` 标记，样式来自
 `element: tableContinuation`（默认 0.8em、左对齐），模板可在 `styles:` 里
 覆盖字号、颜色和间距；标记下方才是重复表头。切分页的表格底部由布局补上
-外框线，末页仍用表格自己的底线（ADR-0150）。
+外框线，末页仍用表格自己的底线（ADR-0150）。长表格的中间页会被填满，
+末页可以短——这是 `longtable` 的排法。
+
+代码框跨页时，续页右上角重复语言标签并追加 `（续）`，样式来自
+`element: codeContinuation`（默认与 `codeLabel` 相同），同样可在模板里覆盖。

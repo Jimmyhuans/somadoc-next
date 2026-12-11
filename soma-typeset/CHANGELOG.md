@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased — 2026-12-11
+## Unreleased — 2026-12-12
 
 - A continued table now prints `续表` at the top-left of the next page, repeats
   the header below it, and closes the page where it was cut with the table's
-  outer rule. Table bands that would leave fewer than two body rows pay the
-  club penalty. A code panel that fits stays atomic; a panel taller than a page
-  splits at measured line boundaries into page-sized panels (ADR-0150).
+  outer rule. A long table fills each page before it breaks (longtable
+  behaviour); the page that ends the table may be short, but pays the club
+  penalty when it holds fewer than two body rows. A code panel that fits stays
+  atomic; a panel taller than a page splits at measured line boundaries into
+  page-sized panels, and each continuation panel repeats the language tag with
+  `（续）` in its top-right corner (ADR-0150).
 - Markdown math now accepts the LaTeX vocabulary models commonly emit:
   `\land`, `\lor`, `\lnot`, `\nRightarrow`, `\implies`, `\iff`,
   `\therefore`, `\because`, `\boxed` and friends. `\boxed{\text{...}}`

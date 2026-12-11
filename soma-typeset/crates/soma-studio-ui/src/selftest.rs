@@ -1457,14 +1457,15 @@ async fn s21(document: &Document, studio: Studio) -> String {
     let text = compact_text(&proof_text(document, pages.min(3)));
     let first = text.contains("value_0");
     let last = text.contains("value_119");
-    let ok = ready && pages >= 2 && first && last;
+    let badge = text.contains("（续）");
+    let ok = ready && pages >= 2 && first && last && badge;
     studio.source.set(original);
     state::rebuild_now(studio);
     let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
     result(
         "S21",
         ok,
-        format!("构建 {ready} · 页 {pages} · 首行 {first} · 末行 {last}"),
+        format!("构建 {ready} · 页 {pages} · 首行 {first} · 末行 {last} · 续 {badge}"),
     )
 }
 

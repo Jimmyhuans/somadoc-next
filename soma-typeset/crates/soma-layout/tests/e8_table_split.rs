@@ -191,6 +191,39 @@ fn a_spanning_cell_keeps_its_rows_on_one_page() {
 }
 
 #[test]
+fn a_long_table_fills_a_page_before_it_breaks() {
+    let mut rows = vec![Row::new(
+        NodeMeta::synthesized(),
+        true,
+        vec![cell("表头", 1, 1)],
+    )];
+    for index in 0..90 {
+        rows.push(Row::new(
+            NodeMeta::synthesized(),
+            false,
+            vec![cell(&format!("第{index:02}行"), 1, 1)],
+        ));
+    }
+    let table = Table::new(NodeMeta::synthesized(), columns(1), rows);
+    let doc = document(vec![Block::Table(table)]);
+    let styled = styled(&doc, TIGHT);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+
+    assert!(layout.page_count() >= 3, "the table spans several pages");
+    let content = layout.page.content_height();
+    let row_height = cell_blocks(&layout, 0)
+        .get(1)
+        .map(|block| block.height)
+        .expect("a body row");
+    let free = content.0 - layout.pages[0].used_height.0;
+    assert!(
+        free < 2 * row_height.0,
+        "the first page ends within two rows of the content box (free {free}, row {})",
+        row_height.0
+    );
+}
+
+#[test]
 fn a_table_without_a_header_splits_too() {
     let mut rows = Vec::new();
     let mut body = Vec::new();

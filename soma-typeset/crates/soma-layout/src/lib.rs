@@ -1399,6 +1399,15 @@ struct TableHeader {
     end_rule: Vec<PlacedBlock>,
 }
 
+/// The "（续）" badge drawn in the top-right corner of a continued code
+/// panel. Its atoms live in the panel's own text entry; `height` and `gap` are
+/// the room it takes above the first code line of the continuation.
+struct CodeBadge {
+    line: PlacedLine,
+    height: Width,
+    gap: Width,
+}
+
 /// One laid-out table cell before row heights are resolved.
 struct TableCellLayout {
     row: usize,
@@ -3586,6 +3595,63 @@ impl Builder<'_> {
         value: &str,
         style_id: StyleId,
     ) -> Result<Option<FlowItem>, LayoutError> {
+        Ok(self
+            .code_panel(node, lang, value, style_id)?
+            .map(|(item, _)| item))
+    }
+
+    /// Break one short label (`RUST`, `RUST（续）`) inside a code panel and
+    /// place it against the panel's right edge. The label's atoms are appended
+    /// to the panel's text entry, so the returned line indexes them in the
+    /// panel's own atom space.
+    fn code_tag_line(
+        &mut self,
+        text: &str,
+        style_id: StyleId,
+        inner_width: Width,
+        pad_left: Width,
+        atoms: &mut Vec<TextEntry>,
+    ) -> Option<(Line, Width)> {
+        let label = self.computed(style_id);
+        let style = ParagraphStyle {
+            width: inner_width,
+            first_indent: Width::ZERO,
+            hang: Width::ZERO,
+            tracking: label.tracking,
+            line_height: label.line_height,
+            align: Align::Left,
+        };
+        let paragraph = paragraph_from_text(text, style, style_id).ok()?;
+        let mut result = break_paragraph(&paragraph, self.metrics, self.engine).ok()?;
+        let line = result.lines.first_mut()?;
+        let base = atoms.len() as u32;
+        atoms.extend(paragraph.atoms.iter().map(|atom| TextEntry {
+            text: atom.text.clone(),
+            style: atom.style,
+            decorations: atom.decor,
+            link: atom.link.clone(),
+            syntax: None,
+        }));
+        line.start += base;
+        line.end += base;
+        for box_ in &mut line.boxes {
+            box_.atom += base;
+        }
+        align_lines(core::slice::from_mut(line), Align::Right);
+        for box_ in &mut line.boxes {
+            box_.x = Width(box_.x.0 + pad_left.0);
+        }
+        let height = line.height;
+        Some((line.clone(), height))
+    }
+
+    fn code_panel(
+        &mut self,
+        node: NodeId,
+        lang: Option<&str>,
+        value: &str,
+        style_id: StyleId,
+    ) -> Result<Option<(FlowItem, Option<CodeBadge>)>, LayoutError> {
         let computed = self.computed(style_id);
         let pad_top = computed.padding_top;
         let pad_bottom = computed.padding_bottom;
@@ -3613,48 +3679,19 @@ impl Builder<'_> {
                 lang.filter(|tag| !tag.is_empty() && *tag != "text" && *tag != "plain")
             {
                 let label_style = self.styled.code_label_style();
-                let label = self.computed(label_style);
-                let label_style_para = ParagraphStyle {
-                    width: inner_width,
-                    first_indent: Width::ZERO,
-                    hang: Width::ZERO,
-                    tracking: label.tracking,
-                    line_height: label.line_height,
-                    align: Align::Left,
-                };
-                if let Ok(paragraph) = paragraph_from_text(
+                if let Some((line, height)) = self.code_tag_line(
                     &language.to_ascii_uppercase(),
-                    label_style_para,
                     label_style,
+                    inner_width,
+                    pad_left,
+                    &mut atoms,
                 ) {
-                    if let Ok(mut result) = break_paragraph(&paragraph, self.metrics, self.engine) {
-                        if let Some(line) = result.lines.first_mut() {
-                            let base = atoms.len() as u32;
-                            atoms.extend(paragraph.atoms.iter().map(|atom| TextEntry {
-                                text: atom.text.clone(),
-                                style: atom.style,
-                                decorations: atom.decor,
-                                link: atom.link.clone(),
-                                syntax: None,
-                            }));
-                            line.start += base;
-                            line.end += base;
-                            for box_ in &mut line.boxes {
-                                box_.atom += base;
-                            }
-                            align_lines(core::slice::from_mut(line), Align::Right);
-                            for box_ in &mut line.boxes {
-                                box_.x = Width(box_.x.0 + pad_left.0);
-                            }
-                            let height = line.height;
-                            lines.push(PlacedLine {
-                                y: pad_top,
-                                hang: 0,
-                                line: line.clone(),
-                            });
-                            y = y + height + Width::from_em_frac(1, 4);
-                        }
-                    }
+                    lines.push(PlacedLine {
+                        y: pad_top,
+                        hang: 0,
+                        line,
+                    });
+                    y = y + height + Width::from_em_frac(1, 4);
                 }
             }
         }
@@ -3748,6 +3785,36 @@ impl Builder<'_> {
         if lines.is_empty() {
             return Ok(None);
         }
+        // A continued panel repeats its language tag with "（续）" so the
+        // reader knows the fragment is not a new block (ADR-0150). The badge
+        // only appears on chunks after the first, but its atoms belong to the
+        // panel's one text entry, so they are reserved here. They go after the
+        // code atoms to keep the source's atom indices stable.
+        let badge_text = match lang {
+            Some(tag)
+                if computed.code_label && !tag.is_empty() && tag != "text" && tag != "plain" =>
+            {
+                format!("{}（续）", tag.to_ascii_uppercase())
+            }
+            _ => String::from("（续）"),
+        };
+        let badge = self
+            .code_tag_line(
+                &badge_text,
+                self.styled.code_continuation_style(),
+                inner_width,
+                pad_left,
+                &mut atoms,
+            )
+            .map(|(line, height)| CodeBadge {
+                line: PlacedLine {
+                    y: pad_top,
+                    hang: 0,
+                    line,
+                },
+                height,
+                gap: Width::from_em_frac(1, 4),
+            });
         for (index, atom) in atoms.iter().enumerate() {
             if self.metrics.uses_fallback(&atom.text, atom.style) {
                 self.text.mark_fallback(node, index as u32);
@@ -3756,36 +3823,39 @@ impl Builder<'_> {
         self.text.insert(node, atoms);
         let height = y + pad_bottom;
 
-        Ok(Some(FlowItem {
-            height,
-            before: self.before_glue(&computed),
-            after: self.after_glue(&computed),
-            keep_with_next: computed.keep_with_next,
-            page_break_before: computed.page_break_before,
-            forced_break: false,
-            section_start: false,
-            footnotes: Vec::new(),
-            parts: Vec::new(),
-            master: self.current_master,
-            table: None,
-            blocks: vec![PlacedBlock {
-                node,
-                kind: BoxKind::Code,
-                style: style_id,
-                x: inset_left,
-                y: Width::ZERO,
-                width: panel_width,
+        Ok(Some((
+            FlowItem {
                 height,
-                lines,
-                marks: Vec::new(),
-                line_offset: 0,
-                lines_total: 0,
-                stage,
-                math: None,
-                inline_math: Vec::new(),
-                ruby: Vec::new(),
-            }],
-        }))
+                before: self.before_glue(&computed),
+                after: self.after_glue(&computed),
+                keep_with_next: computed.keep_with_next,
+                page_break_before: computed.page_break_before,
+                forced_break: false,
+                section_start: false,
+                footnotes: Vec::new(),
+                parts: Vec::new(),
+                master: self.current_master,
+                table: None,
+                blocks: vec![PlacedBlock {
+                    node,
+                    kind: BoxKind::Code,
+                    style: style_id,
+                    x: inset_left,
+                    y: Width::ZERO,
+                    width: panel_width,
+                    height,
+                    lines,
+                    marks: Vec::new(),
+                    line_offset: 0,
+                    lines_total: 0,
+                    stage,
+                    math: None,
+                    inline_math: Vec::new(),
+                    ruby: Vec::new(),
+                }],
+            },
+            badge,
+        )))
     }
 
     /// Split a code panel that is taller than one page into page-sized panels.
@@ -3799,7 +3869,7 @@ impl Builder<'_> {
         style_id: StyleId,
         reserve: Width,
     ) -> Result<Vec<FlowItem>, LayoutError> {
-        let Some(item) = self.code_item(node, lang, value, style_id)? else {
+        let Some((item, badge)) = self.code_panel(node, lang, value, style_id)? else {
             return Ok(Vec::new());
         };
         let computed = self.computed(style_id);
@@ -3810,6 +3880,13 @@ impl Builder<'_> {
         if item.height.0 <= available_first {
             return Ok(vec![item]);
         }
+        // Every chunk after the first repeats the badge inside the panel, so
+        // its line and gap come out of that chunk's budget.
+        let badge_total = badge
+            .as_ref()
+            .map(|badge| badge.height.0 + badge.gap.0)
+            .unwrap_or(0);
+        let available_cont = (available_rest - badge_total).max(computed.line_height.0.max(1));
         let mut block = item.blocks[0].clone();
         let lines = core::mem::take(&mut block.lines);
         if lines.is_empty() {
@@ -3834,7 +3911,7 @@ impl Builder<'_> {
             let limit = if ranges.is_empty() {
                 available_first
             } else {
-                available_rest
+                available_cont
             };
             if index > start && used + *height > limit {
                 ranges.push((start, index));
@@ -3848,8 +3925,16 @@ impl Builder<'_> {
         let last_range = ranges.len() - 1;
         let mut out = Vec::with_capacity(ranges.len());
         for (range_index, (start, end)) in ranges.into_iter().enumerate() {
-            let mut chunk_lines = Vec::with_capacity(end - start);
+            let mut chunk_lines = Vec::with_capacity(end - start + 1);
             let mut y = 0i32;
+            if range_index > 0 {
+                if let Some(badge) = &badge {
+                    let mut line = badge.line.clone();
+                    line.y = pad_top;
+                    chunk_lines.push(line);
+                    y += badge.height.0 + badge.gap.0;
+                }
+            }
             for index in start..end {
                 let mut line = lines[index].clone();
                 line.y = Width(pad_top.0 + y);

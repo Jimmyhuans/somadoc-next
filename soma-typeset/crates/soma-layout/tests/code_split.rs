@@ -6,7 +6,7 @@ use common::{document, engine, metrics, styled, TIGHT};
 use soma_doc::block::{CodeBlock, Heading};
 use soma_doc::node::NodeMeta;
 use soma_doc::Block;
-use soma_layout::{layout, BoxKind};
+use soma_layout::{layout, BoxKind, TextSource};
 
 fn dense_code(lines: usize) -> Block {
     let mut value = String::new();
@@ -62,6 +62,39 @@ fn a_heading_does_not_orphan_before_a_tall_code_panel() {
             BoxKind::Heading,
             "page {} ends with a heading whose code panel starts on the next page",
             page.number
+        );
+    }
+}
+
+#[test]
+fn a_continued_code_panel_carries_a_badge() {
+    let doc = document(vec![dense_code(160)]);
+    let styled = styled(&doc, TIGHT);
+    let page = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let panels: Vec<_> = page
+        .pages
+        .iter()
+        .flat_map(|page| page.blocks.iter())
+        .filter(|block| block.kind == BoxKind::Code)
+        .collect();
+    assert!(panels.len() >= 2, "the tall panel continues");
+    let text = |block: &soma_layout::PlacedBlock| {
+        let mut out = String::new();
+        for placed in &block.lines {
+            for atom in &placed.line.boxes {
+                out.push_str(page.text.atom_text(block.node, atom.atom));
+            }
+        }
+        out
+    };
+    assert!(
+        !text(panels[0]).contains("（续）"),
+        "the first fragment is not a continuation"
+    );
+    for panel in &panels[1..] {
+        assert!(
+            text(panel).contains("（续）"),
+            "every continuation fragment repeats the badge"
         );
     }
 }

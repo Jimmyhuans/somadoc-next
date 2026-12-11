@@ -182,6 +182,9 @@ fn place_segment(
             height if height > 0 => height as i64,
             _ => items[i].height.0.max(1) as i64,
         };
+        // First band of each table seen on this page. A page that ends a table
+        // needs it to count the table's body rows on that page.
+        let mut table_first: Option<TableContext> = None;
 
         for (j, item) in items.iter().enumerate().skip(i).take(end - i) {
             if j > i {
@@ -192,6 +195,11 @@ fn place_segment(
             used += item.height.0 as i64 + item.after.width.0 as i64;
             stretch += item.after.plus.0 as i64;
             shrink += item.after.minus.0 as i64;
+            if let Some(table) = item.table {
+                if table_first.map(|first| first.id) != Some(table.id) {
+                    table_first = Some(table);
+                }
+            }
             for note in &item.notes {
                 if !seen.contains(note) {
                     seen.push(*note);
@@ -226,14 +234,40 @@ fn place_segment(
                 // final page may be short: filling every earlier page is what
                 // keeps a chapter from ending in two half-empty leaves.
                 if !last {
-                    cost += page_badness(
-                        total,
-                        capacity_units,
-                        stretch,
-                        shrink,
-                        body,
-                        params.badness_scale,
-                    );
+                    // A page that ends a table ends a run of content: the
+                    // leftover is the table's own ragged end, not a hole to
+                    // balance against earlier pages. Charging badness here is
+                    // what made a long table break a few rows early while the
+                    // following page stayed equally short. Pages that end
+                    // *inside* a table still pay, so each continuation page
+                    // fills before it breaks (longtable behaviour).
+                    let ends_table = match items[j].table {
+                        Some(here) => items
+                            .get(j + 1)
+                            .and_then(|next| next.table)
+                            .is_none_or(|next| next.id != here.id),
+                        None => false,
+                    };
+                    if !ends_table {
+                        cost += page_badness(
+                            total,
+                            capacity_units,
+                            stretch,
+                            shrink,
+                            body,
+                            params.badness_scale,
+                        );
+                    } else if let (Some(here), Some(first)) = (items[j].table, table_first) {
+                        // A table's last page may be short, but it must carry
+                        // at least two body rows; one row plus a repeated
+                        // header is a widow.
+                        if here.id == first.id {
+                            let body_start = first.row.max(here.header_rows);
+                            if here.row_count.saturating_sub(body_start) < 2 {
+                                cost += params.club_penalty;
+                            }
+                        }
+                    }
                 }
                 relax(
                     &mut best,
@@ -499,14 +533,34 @@ pub(crate) fn score_pages(
         let natural = used + page_note_height(previous, end, items, notes).0 as i64;
         let mut cost = params.page_weight;
         if index != last {
-            cost += page_badness(
-                natural,
-                capacity.0 as i64,
-                stretch,
-                shrink,
-                body,
-                params.badness_scale,
-            );
+            let ends_table = match items.get(end.saturating_sub(1)).and_then(|item| item.table) {
+                Some(here) => items
+                    .get(end)
+                    .and_then(|item| item.table)
+                    .is_none_or(|next| next.id != here.id),
+                None => false,
+            };
+            if !ends_table {
+                cost += page_badness(
+                    natural,
+                    capacity.0 as i64,
+                    stretch,
+                    shrink,
+                    body,
+                    params.badness_scale,
+                );
+            } else if let Some(here) = items.get(end.saturating_sub(1)).and_then(|item| item.table)
+            {
+                if let Some(first) = items[previous..end]
+                    .iter()
+                    .find_map(|item| item.table.filter(|table| table.id == here.id))
+                {
+                    let body_start = first.row.max(here.header_rows);
+                    if here.row_count.saturating_sub(body_start) < 2 {
+                        cost += params.club_penalty;
+                    }
+                }
+            }
             cost += items[previous..end]
                 .iter()
                 .filter(|item| item.penalty > 0)
