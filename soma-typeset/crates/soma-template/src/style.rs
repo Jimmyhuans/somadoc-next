@@ -125,6 +125,10 @@ pub struct ComputedStyle {
     pub page_break_before: bool,
     /// Draw the code fence's language tag in the panel's top-right corner.
     pub code_label: bool,
+    /// Draw a line-number gutter inside a code panel.
+    pub line_numbers: bool,
+    /// Draw the code listing's top/bottom rules and the gutter rule.
+    pub code_rules: bool,
 }
 
 impl ComputedStyle {
@@ -165,6 +169,8 @@ impl ComputedStyle {
             keep_with_next: false,
             page_break_before: false,
             code_label: false,
+            line_numbers: false,
+            code_rules: false,
         }
     }
 
@@ -362,6 +368,11 @@ pub struct StyledDoc {
     /// Style for the "（续）" badge on a continued code panel
     /// (`element: codeContinuation`).
     code_continuation_style: StyleId,
+    /// Style for a code panel's line-number gutter
+    /// (`element: codeLineNumber`).
+    code_line_number_style: StyleId,
+    /// Style for the rules around a code listing (`element: codeRule`).
+    code_rule_style: StyleId,
     /// Style for generated index entries (`element: indexEntry`).
     index_style: StyleId,
     /// Style for the index heading (`element: indexTitle`).
@@ -510,6 +521,16 @@ impl StyledDoc {
     /// Style of the "（续）" badge on a continued code panel.
     pub fn code_continuation_style(&self) -> StyleId {
         self.code_continuation_style
+    }
+
+    /// Style of a code panel's line-number gutter.
+    pub fn code_line_number_style(&self) -> StyleId {
+        self.code_line_number_style
+    }
+
+    /// Style of the rules around a code listing.
+    pub fn code_rule_style(&self) -> StyleId {
+        self.code_rule_style
     }
 
     /// Style of generated index entries.
@@ -771,6 +792,18 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
     let code_label_style = resolver.table.intern(code_label.clone());
     let code_continuation_style =
         intern_element_from(&mut resolver, "codeContinuation", &code_label)?;
+    // Line numbers are a quieter version of the same label: a template can
+    // give them their own size and colour with `codeLineNumber`. Tracking is
+    // zero by default so multi-digit numbers keep their tabular rhythm.
+    let mut line_number_base = code_label.clone();
+    line_number_base.tracking = Width::ZERO;
+    let code_line_number_style =
+        intern_element_from(&mut resolver, "codeLineNumber", &line_number_base)?;
+    // The frame rules are lighter than the text by default; `codeRule` can
+    // override colour and thickness per template.
+    let mut code_rule_base = ComputedStyle::inherited_from(&root);
+    code_rule_base.color = Some(0x00a6a6a6);
+    let code_rule_style = intern_element_from(&mut resolver, "codeRule", &code_rule_base)?;
     let index_style = intern_element(&mut resolver, "indexEntry", &root)?;
     let index_title_style = intern_element(&mut resolver, "indexTitle", &root)?;
 
@@ -823,6 +856,8 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         table_continuation_style,
         code_label_style,
         code_continuation_style,
+        code_line_number_style,
+        code_rule_style,
         index_style,
         index_title_style,
         cover_styles,
@@ -1155,7 +1190,7 @@ impl Resolver<'_> {
 
 /// Fixed application order: `font-size` first, then `line-height`, then the
 /// remaining properties. This makes the result independent of YAML key order.
-const PROPERTY_ORDER: [Property; 33] = [
+const PROPERTY_ORDER: [Property; 35] = [
     Property::FontSize,
     Property::LineHeight,
     Property::FirstIndent,
@@ -1189,6 +1224,8 @@ const PROPERTY_ORDER: [Property; 33] = [
     Property::KeepWithNext,
     Property::PageBreakBefore,
     Property::CodeLabel,
+    Property::LineNumbers,
+    Property::CodeRules,
 ];
 
 fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, body_pt: Rational) {
@@ -1267,6 +1304,8 @@ fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, b
         (Property::KeepWithNext, PropertyValue::Bool(flag)) => style.keep_with_next = *flag,
         (Property::PageBreakBefore, PropertyValue::Bool(flag)) => style.page_break_before = *flag,
         (Property::CodeLabel, PropertyValue::Bool(flag)) => style.code_label = *flag,
+        (Property::LineNumbers, PropertyValue::Bool(flag)) => style.line_numbers = *flag,
+        (Property::CodeRules, PropertyValue::Bool(flag)) => style.code_rules = *flag,
         _ => {}
     }
 }

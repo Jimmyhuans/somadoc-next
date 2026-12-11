@@ -66,6 +66,183 @@ fn a_heading_does_not_orphan_before_a_tall_code_panel() {
     }
 }
 
+const NUMBERS: &str = r##"
+name: numbers
+page:
+  size: custom
+  width: 100mm
+  height: 100mm
+  margin: 4mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.6
+      align: left
+  - selector:
+      element: codeBlock
+    declarations:
+      family: mono
+      font-size: 8.75pt
+      line-height: 1.4
+      align: left
+      line-numbers: true
+      code-rules: true
+  - selector:
+      element: codeLineNumber
+    declarations:
+      family: mono
+      font-size: 7.5pt
+  - selector:
+      element: codeRule
+    declarations:
+      rule-width: 0.5pt
+      color: "#999999"
+"##;
+
+#[test]
+fn a_code_panel_numbers_each_source_line() {
+    let doc = document(vec![dense_code(3)]);
+    let styled = styled(&doc, NUMBERS);
+    let code_style = styled
+        .style_of(doc.blocks[0].meta().id)
+        .and_then(|id| styled.style(id))
+        .expect("code style");
+    assert!(code_style.line_numbers, "the template turns numbering on");
+    let page = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let panel = page
+        .pages
+        .iter()
+        .flat_map(|page| page.blocks.iter())
+        .find(|block| block.kind == BoxKind::Code)
+        .expect("a code panel");
+    let text = |placed: &soma_layout::PlacedLine| {
+        let mut out = String::new();
+        for atom in &placed.line.boxes {
+            out.push_str(page.text.atom_text(panel.node, atom.atom));
+        }
+        out
+    };
+    let lines: Vec<String> = panel.lines.iter().map(text).collect();
+    assert_eq!(lines.len(), 3, "one source line per line");
+    assert!(lines[0].starts_with('1'), "first number: {}", lines[0]);
+    assert!(lines[1].starts_with('2'), "second number: {}", lines[1]);
+    assert!(lines[2].starts_with('3'), "third number: {}", lines[2]);
+}
+
+#[test]
+fn a_wrapped_source_line_gets_one_number() {
+    let words = "alpha ".repeat(40);
+    let value = format!("let value = \"{words}\";");
+    let doc = document(vec![Block::CodeBlock(CodeBlock::new(
+        NodeMeta::synthesized(),
+        Some(String::from("rust")),
+        value,
+    ))]);
+    let styled = styled(&doc, NUMBERS);
+    let page = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let panel = page
+        .pages
+        .iter()
+        .flat_map(|page| page.blocks.iter())
+        .find(|block| block.kind == BoxKind::Code)
+        .expect("a code panel");
+    assert!(panel.lines.len() > 1, "the source line wraps");
+    let text = |placed: &soma_layout::PlacedLine| {
+        let mut out = String::new();
+        for atom in &placed.line.boxes {
+            out.push_str(page.text.atom_text(panel.node, atom.atom));
+        }
+        out
+    };
+    assert!(text(&panel.lines[0]).starts_with('1'));
+    for line in &panel.lines[1..] {
+        assert!(
+            !text(line).starts_with('2'),
+            "a wrapped continuation line has no number: {}",
+            text(line)
+        );
+    }
+}
+
+#[test]
+fn a_framed_code_panel_draws_top_bottom_and_gutter_rules() {
+    let doc = document(vec![dense_code(3)]);
+    let styled = styled(&doc, NUMBERS);
+    let paged = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let page = &paged.pages[0];
+    let code = page
+        .blocks
+        .iter()
+        .find(|block| block.kind == BoxKind::Code)
+        .expect("a code panel");
+    let rules: Vec<_> = page
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BoxKind::TableRule)
+        .collect();
+    assert_eq!(rules.len(), 3, "top, bottom and gutter rules");
+    let top = rules.iter().find(|rule| rule.y.0 == 0).expect("top rule");
+    assert_eq!(top.width.0, code.width.0);
+    let bottom = rules
+        .iter()
+        .find(|rule| rule.y.0 == code.y.0 + code.height.0)
+        .expect("bottom rule");
+    assert_eq!(bottom.width.0, code.width.0);
+    let gutter = rules
+        .iter()
+        .find(|rule| rule.height.0 == code.height.0)
+        .expect("gutter rule");
+    assert!(gutter.x.0 > 0 && gutter.x.0 < code.x.0 + code.width.0);
+    let number = &code.lines[0].line.boxes[0];
+    assert!(
+        gutter.x.0 >= number.x.0 + number.advance.0,
+        "the gutter rule sits after the numbers"
+    );
+}
+
+#[test]
+fn line_numbers_continue_across_a_page_split() {
+    let doc = document(vec![dense_code(60)]);
+    let styled = styled(&doc, NUMBERS);
+    let paged = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    assert!(paged.page_count() >= 2, "the panel continues");
+    let mut numbers = Vec::new();
+    for sheet in &paged.pages {
+        for block in sheet
+            .blocks
+            .iter()
+            .filter(|block| block.kind == BoxKind::Code)
+        {
+            for placed in &block.lines {
+                let mut text = String::new();
+                for atom in &placed.line.boxes {
+                    text.push_str(paged.text.atom_text(block.node, atom.atom));
+                }
+                let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
+                if let Ok(number) = digits.parse::<u32>() {
+                    numbers.push(number);
+                }
+            }
+        }
+        assert_eq!(
+            sheet
+                .blocks
+                .iter()
+                .filter(|block| block.kind == BoxKind::TableRule)
+                .count(),
+            3,
+            "each fragment keeps its own frame"
+        );
+    }
+    assert_eq!(
+        numbers,
+        (1..=60).collect::<Vec<u32>>(),
+        "every source line keeps its number across the split"
+    );
+}
+
 #[test]
 fn a_continued_code_panel_carries_a_badge() {
     let doc = document(vec![dense_code(160)]);

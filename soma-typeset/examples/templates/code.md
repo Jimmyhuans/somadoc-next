@@ -1,7 +1,8 @@
 # 代码块样张
 
-这份样张用同一份 Plex 模板渲染语言围栏。面板背景、内边距和等宽族都来自
-`examples/templates/plex.yaml`，token 颜色来自它的 `syntax:` 表。
+这份样张用同一份 Plex 模板渲染语言围栏。行号栏、上下细线、行号右侧竖线、
+等宽族和间距都来自 `examples/templates/plex.yaml`，代码框没有底色；token 颜色来自
+它的 `syntax:` 表。
 
 ## Rust
 

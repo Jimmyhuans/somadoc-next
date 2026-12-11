@@ -2,6 +2,15 @@
 
 ## Unreleased — 2026-12-12
 
+- Code listings in the Plex reference are now textbook style: a centred box
+  with hairline top/bottom rules and a vertical rule after the line-number
+  gutter, no fill. `codeBlock` gains `line-numbers` and `code-rules`; the
+  gutter is measured in the new `codeLineNumber` style, numbers ride with
+  their source line through a page split, wrapped continuation lines leave the
+  gutter empty, and `codeRule` carries the rules' width and colour (ADR-0151).
+  `codeLineNumber`, `codeContinuation`, `codeRule` and `tableContinuation` are
+  now accepted template selector names (the last two continuations were
+  documented but rejected by the parser).
 - A continued table now prints `续表` at the top-left of the next page, repeats
   the header below it, and closes the page where it was cut with the table's
   outer rule. A long table fills each page before it breaks (longtable

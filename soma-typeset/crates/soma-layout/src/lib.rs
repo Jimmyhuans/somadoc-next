@@ -1408,6 +1408,20 @@ struct CodeBadge {
     gap: Width,
 }
 
+/// Geometry of a code listing's hairline frame. The rules are separate placed
+/// blocks; the code block itself starts below the top rule. `width` is zero
+/// when the template does not ask for rules.
+struct CodeFrame {
+    style: StyleId,
+    width: Width,
+    inset_left: Width,
+    panel_width: Width,
+    /// Y offset of the code block inside the item (the top rule's thickness).
+    code_y: Width,
+    /// X position of the vertical rule after the line-number gutter.
+    gutter_x: Option<Width>,
+}
+
 /// One laid-out table cell before row heights are resolved.
 struct TableCellLayout {
     row: usize,
@@ -3597,7 +3611,7 @@ impl Builder<'_> {
     ) -> Result<Option<FlowItem>, LayoutError> {
         Ok(self
             .code_panel(node, lang, value, style_id)?
-            .map(|(item, _)| item))
+            .map(|(item, _, _)| item))
     }
 
     /// Break one short label (`RUST`, `RUST（续）`) inside a code panel and
@@ -3651,7 +3665,7 @@ impl Builder<'_> {
         lang: Option<&str>,
         value: &str,
         style_id: StyleId,
-    ) -> Result<Option<(FlowItem, Option<CodeBadge>)>, LayoutError> {
+    ) -> Result<Option<(FlowItem, Option<CodeBadge>, CodeFrame)>, LayoutError> {
         let computed = self.computed(style_id);
         let pad_top = computed.padding_top;
         let pad_bottom = computed.padding_bottom;
@@ -3663,6 +3677,59 @@ impl Builder<'_> {
         let inset_right = computed.indent_right.max(Width::ZERO);
         let panel_width = Width((self.content_width.0 - inset_left.0 - inset_right.0).max(1));
         let inner_width = Width((panel_width.0 - pad_left.0 - computed.padding_right.0).max(1));
+        // Line numbers live in a left gutter; the code starts after it. The
+        // gutter is measured in the number style so a three-digit listing and
+        // a two-digit one line up on the same right edge.
+        let line_numbers = computed.line_numbers;
+        let number_style = self.styled.code_line_number_style();
+        let source_total = value.lines().count().max(1);
+        let digits = source_total.to_string().len();
+        let (number_area, gutter, number_gap) = if line_numbers {
+            let widest = "9".repeat(digits);
+            let mut scratch = Vec::new();
+            let width = self
+                .code_tag_line(
+                    &widest,
+                    number_style,
+                    inner_width,
+                    Width::ZERO,
+                    &mut scratch,
+                )
+                .map(|(line, _)| line.natural_width)
+                .unwrap_or(Width(computed.font_size.0 * digits as i32 * 3 / 5));
+            let gap = Width(computed.font_size.0 * 3 / 4);
+            (width, Width(width.0 + gap.0), gap)
+        } else {
+            (Width::ZERO, Width::ZERO, Width::ZERO)
+        };
+        let code_left = Width(pad_left.0 + gutter.0);
+        let code_width = Width((inner_width.0 - gutter.0).max(1));
+        // The frame rules are ordinary placed blocks. The code block starts
+        // below the top rule so a split fragment can be framed on its own
+        // page without moving any line's y.
+        let rule_style = self.styled.code_rule_style();
+        let rule_width = if computed.code_rules {
+            self.computed(rule_style)
+                .rule_width
+                .unwrap_or(Width::from_em_frac(1, 20))
+        } else {
+            Width::ZERO
+        };
+        let code_y = rule_width;
+        let frame = CodeFrame {
+            style: rule_style,
+            width: rule_width,
+            inset_left,
+            panel_width,
+            code_y,
+            gutter_x: if line_numbers && rule_width.0 > 0 {
+                Some(Width(
+                    inset_left.0 + pad_left.0 + number_area.0 + number_gap.0 / 2 - rule_width.0 / 2,
+                ))
+            } else {
+                None
+            },
+        };
         let mut lines = Vec::new();
         let mut atoms: Vec<TextEntry> = Vec::new();
         let mut y = pad_top;
@@ -3701,7 +3768,7 @@ impl Builder<'_> {
         // never overflow the panel. The text stays left-aligned inside the
         // frame; only the frame is centred.
         let wide = ParagraphStyle {
-            width: inner_width,
+            width: code_width,
             first_indent: Width::ZERO,
             hang: Width::ZERO,
             tracking: Width::ZERO,
@@ -3713,7 +3780,11 @@ impl Builder<'_> {
             align: kernel_align(computed.align),
         };
 
+        let mut first_visual: Vec<usize> = Vec::new();
         for source_line in value.lines() {
+            // The first visual line of each source line carries its number;
+            // a wrapped continuation line leaves the gutter empty.
+            first_visual.push(lines.len());
             // Run the lexer for empty lines too: a block comment or a
             // multi-line string does not end because the author left a blank
             // line inside it.
@@ -3771,7 +3842,7 @@ impl Builder<'_> {
                 line.end += base;
                 for placed in &mut line.boxes {
                     placed.atom += base;
-                    placed.x = Width(placed.x.0 + pad_left.0);
+                    placed.x = Width(placed.x.0 + code_left.0);
                 }
                 y = y + line.height;
                 lines.push(PlacedLine {
@@ -3784,6 +3855,25 @@ impl Builder<'_> {
 
         if lines.is_empty() {
             return Ok(None);
+        }
+        // The gutter numbers are normal atoms of the panel: the renderers draw
+        // them with the code lines, and a page split keeps each number with
+        // the line it belongs to. Appending them after the code atoms keeps
+        // the source's atom indices stable for tooling and tests.
+        if line_numbers {
+            for (index, &visual) in first_visual.iter().enumerate() {
+                let Some(placed) = lines.get_mut(visual) else {
+                    continue;
+                };
+                let number = (index + 1).to_string();
+                if let Some((number_line, _)) =
+                    self.code_tag_line(&number, number_style, number_area, pad_left, &mut atoms)
+                {
+                    let mut boxes = number_line.boxes;
+                    boxes.append(&mut placed.line.boxes);
+                    placed.line.boxes = boxes;
+                }
+            }
         }
         // A continued panel repeats its language tag with "（续）" so the
         // reader knows the fragment is not a new block (ADR-0150). The badge
@@ -3821,7 +3911,53 @@ impl Builder<'_> {
             }
         }
         self.text.insert(node, atoms);
-        let height = y + pad_bottom;
+        let panel_height = y + pad_bottom;
+        let mut blocks = vec![PlacedBlock {
+            node,
+            kind: BoxKind::Code,
+            style: style_id,
+            x: inset_left,
+            y: code_y,
+            width: panel_width,
+            height: panel_height,
+            lines,
+            marks: Vec::new(),
+            line_offset: 0,
+            lines_total: 0,
+            stage,
+            math: None,
+            inline_math: Vec::new(),
+            ruby: Vec::new(),
+        }];
+        if rule_width.0 > 0 {
+            blocks.push(table_rule(
+                node,
+                rule_style,
+                inset_left,
+                Width::ZERO,
+                panel_width,
+                rule_width,
+            ));
+            blocks.push(table_rule(
+                node,
+                rule_style,
+                inset_left,
+                Width(code_y.0 + panel_height.0),
+                panel_width,
+                rule_width,
+            ));
+            if let Some(x) = frame.gutter_x {
+                blocks.push(table_rule(
+                    node,
+                    rule_style,
+                    x,
+                    code_y,
+                    rule_width,
+                    panel_height,
+                ));
+            }
+        }
+        let height = Width(code_y.0 + panel_height.0 + rule_width.0);
 
         Ok(Some((
             FlowItem {
@@ -3836,25 +3972,10 @@ impl Builder<'_> {
                 parts: Vec::new(),
                 master: self.current_master,
                 table: None,
-                blocks: vec![PlacedBlock {
-                    node,
-                    kind: BoxKind::Code,
-                    style: style_id,
-                    x: inset_left,
-                    y: Width::ZERO,
-                    width: panel_width,
-                    height,
-                    lines,
-                    marks: Vec::new(),
-                    line_offset: 0,
-                    lines_total: 0,
-                    stage,
-                    math: None,
-                    inline_math: Vec::new(),
-                    ruby: Vec::new(),
-                }],
+                blocks,
             },
             badge,
+            frame,
         )))
     }
 
@@ -3869,15 +3990,19 @@ impl Builder<'_> {
         style_id: StyleId,
         reserve: Width,
     ) -> Result<Vec<FlowItem>, LayoutError> {
-        let Some((item, badge)) = self.code_panel(node, lang, value, style_id)? else {
+        let Some((item, badge, frame)) = self.code_panel(node, lang, value, style_id)? else {
             return Ok(Vec::new());
         };
         let computed = self.computed(style_id);
         let pad_top = computed.padding_top;
         let pad_bottom = computed.padding_bottom;
-        let available_rest = (self.page_height.0 - pad_top.0 - pad_bottom.0).max(1);
-        let available_first = (available_rest - reserve.0).max(computed.line_height.0.max(1));
-        if item.height.0 <= available_first {
+        // The frame rules sit above and below the panel; they come out of the
+        // page budget before the line slices are measured.
+        let frame_total = frame.width.0 * 2;
+        let page_budget = self.page_height.0;
+        let content_rest = (page_budget - frame_total - pad_top.0 - pad_bottom.0).max(1);
+        let available_first = (content_rest - reserve.0).max(computed.line_height.0.max(1));
+        if item.height.0 <= page_budget - reserve.0 {
             return Ok(vec![item]);
         }
         // Every chunk after the first repeats the badge inside the panel, so
@@ -3886,7 +4011,7 @@ impl Builder<'_> {
             .as_ref()
             .map(|badge| badge.height.0 + badge.gap.0)
             .unwrap_or(0);
-        let available_cont = (available_rest - badge_total).max(computed.line_height.0.max(1));
+        let available_cont = (content_rest - badge_total).max(computed.line_height.0.max(1));
         let mut block = item.blocks[0].clone();
         let lines = core::mem::take(&mut block.lines);
         if lines.is_empty() {
@@ -3945,9 +4070,38 @@ impl Builder<'_> {
             let mut chunk = block.clone();
             chunk.lines = chunk_lines;
             chunk.height = height;
+            let mut blocks = vec![chunk];
+            if frame.width.0 > 0 {
+                blocks.push(table_rule(
+                    node,
+                    frame.style,
+                    frame.inset_left,
+                    Width::ZERO,
+                    frame.panel_width,
+                    frame.width,
+                ));
+                blocks.push(table_rule(
+                    node,
+                    frame.style,
+                    frame.inset_left,
+                    Width(frame.code_y.0 + height.0),
+                    frame.panel_width,
+                    frame.width,
+                ));
+                if let Some(x) = frame.gutter_x {
+                    blocks.push(table_rule(
+                        node,
+                        frame.style,
+                        x,
+                        frame.code_y,
+                        frame.width,
+                        height,
+                    ));
+                }
+            }
             out.push(FlowItem {
-                blocks: vec![chunk],
-                height,
+                blocks,
+                height: Width(frame.code_y.0 + height.0 + frame.width.0),
                 before: item.before,
                 after: if range_index == last_range {
                     item.after

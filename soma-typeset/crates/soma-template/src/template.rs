@@ -27,8 +27,12 @@ pub const ELEMENTS: &[&str] = &[
     "listItem",
     "blockQuote",
     "codeBlock",
-    // The small language tag inside a code panel; generated, not a DocIR node.
+    // Generated page furniture inside a code panel: the language tag, the
+    // line-number gutter, and the "（续）" badge on a continued panel.
     "codeLabel",
+    "codeLineNumber",
+    "codeContinuation",
+    "codeRule",
     "mathBlock",
     "diagram",
     "figure",
@@ -36,6 +40,7 @@ pub const ELEMENTS: &[&str] = &[
     "column",
     "row",
     "cell",
+    "tableContinuation",
     "thematicBreak",
     "pageBreak",
     "section",
@@ -728,6 +733,8 @@ pub enum Property {
     KeepWithNext,
     PageBreakBefore,
     CodeLabel,
+    LineNumbers,
+    CodeRules,
 }
 
 impl Property {
@@ -766,6 +773,8 @@ impl Property {
             Self::KeepWithNext => "keep-with-next",
             Self::PageBreakBefore => "page-break-before",
             Self::CodeLabel => "code-label",
+            Self::LineNumbers => "line-numbers",
+            Self::CodeRules => "code-rules",
         }
     }
 
@@ -804,6 +813,8 @@ impl Property {
             "keep-with-next" => Self::KeepWithNext,
             "page-break-before" => Self::PageBreakBefore,
             "code-label" => Self::CodeLabel,
+            "line-numbers" => Self::LineNumbers,
+            "code-rules" => Self::CodeRules,
             _ => return None,
         })
     }
@@ -1681,7 +1692,9 @@ fn parse_declaration(
         | Property::KeepWithNext
         | Property::PageBreakBefore
         | Property::HangingPunctuation
-        | Property::CodeLabel => {
+        | Property::CodeLabel
+        | Property::LineNumbers
+        | Property::CodeRules => {
             let flag = match text.as_str() {
                 "true" | "yes" => true,
                 "false" | "no" => false,

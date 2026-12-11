@@ -267,10 +267,9 @@ styles:
       space-before: 0.2em
       space-after: 0
 
-  # The Rust book code panel: a #f6f7f6 field, a real monospace face, no
-  # border, and padding that is part of the block's height (ADR-0090). The
-  # panel is centred by equal insets; code inside is left-aligned and a long
-  # line wraps at the panel's inner width (ADR-0144).
+  # A textbook listing: a centred frame with hairline top/bottom rules and a
+  # rule after the line-number gutter. No fill; the code stays left-aligned
+  # inside the frame and wraps at the measure minus the gutter.
   - selector:
       element: codeBlock
     declarations:
@@ -279,19 +278,40 @@ styles:
       line-height: 1.4
       align: left
       first-indent: 0
-      # A centred panel: equal insets keep the frame on the page axis while
-      # the code inside stays left-aligned and wraps at its inner width.
       indent-left: 2em
       indent-right: 2em
-      background: "#f6f7f6"
-      padding-top: 0.5em
-      padding-right: 0.8em
-      padding-bottom: 0.5em
-      padding-left: 0.8em
+      padding-top: 0.4em
+      padding-right: 0.6em
+      padding-bottom: 0.4em
+      padding-left: 0.6em
       # Draw the fence's language tag in the panel's top-right corner.
       code-label: true
-      space-before: 0pt
+      line-numbers: true
+      code-rules: true
+      space-before: 8pt
       space-after: 14pt
+
+  # The line-number gutter. Smaller and lighter than the code, with tabular
+  # (monospaced) digits and no tracking so a three-digit listing stays
+  # aligned. A template can override it with `element: codeLineNumber`.
+  - selector:
+      element: codeLineNumber
+    declarations:
+      family: mono
+      font-size: 7.5pt
+      line-height: 1.2
+      letter-spacing: 0
+      color: "#8a8a8a"
+      align: left
+
+  # Hairline rules around the listing: top, bottom, and the vertical rule
+  # after the line-number gutter. `code-rules: true` on `codeBlock` turns
+  # them on; this element carries their thickness and colour.
+  - selector:
+      element: codeRule
+    declarations:
+      rule-width: 0.5pt
+      color: "#a6a6a6"
 
   # The language tag in the code panel's top-right corner. Layout uppercases
   # the info string and right-aligns the tag inside the panel padding.

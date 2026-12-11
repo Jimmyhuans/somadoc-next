@@ -268,6 +268,8 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 | `baseline-grid` | length | 行高与间距量化到网格；`0` 关闭 |
 | `rule-width` | length | `thematicBreak` 线条厚度；不写时按 `line-height / 2` 推导（ADR-0137） |
 | `code-label` | `true` / `false` | 在 `codeBlock` 右上角画语言标签；标签样式用 `element: codeLabel`（ADR-0137） |
+| `line-numbers` | `true` / `false` | 在 `codeBlock` 左侧画行号栏；行号样式用 `element: codeLineNumber` |
+| `code-rules` | `true` / `false` | 在 `codeBlock` 上下画细线，并在行号栏右侧画竖线；线宽/颜色用 `element: codeRule` |
 | `align` | `justify` / `left` / `center` / `right` | `justify` 两端对齐；`left` 只按自然宽度摆放；`center`/`right` 在断行后整行平移（ADR-0031） |
 | `family` | 文本 | 字体族 token：`serif`（默认）、`sans`、`mono`（ADR-0089） |
 | `color` | `#rrggbb` / `rrggbb` | 打包成 `0xRRGGBB` |
@@ -293,10 +295,17 @@ DocIR 的 `Section.page_template: <name>` 选择母版；换母版会强制新�
 - 高于版心的代码块按实测行高分页；续页在右上角重复语言标签并追加 `（续）`，
   样式用 `element: codeContinuation`（默认继承 `codeLabel`）。续页标记占用
   该页的一行高度，不参与代码断行。
+- `codeBlock` 的 `line-numbers: true` 在代码左侧留出行号栏。栏宽按最大的行号
+  在 `element: codeLineNumber` 样式下实测，数字右对齐；只有每个源行折行后的
+  第一行带行号，续行空栏。行号是普通字形，随行一起分页；代码折行宽度 =
+  面板内宽 − 行号栏。
+- `codeBlock` 的 `code-rules: true` 画教科书式的框：上边线、下边线，以及行号栏
+  右侧的竖线。线宽和颜色来自 `element: codeRule` 的 `rule-width` / `color`
+  （默认 0.5pt / `#a6a6a6`）。框线是普通放置块，跨页时每页碎片各自完整。
 
-因此三种渲染器只画背景矩形和已有坐标，不再各自计算内边距。Plex 参考模板的
-值取自 Rust book：`background: "#f6f7f6"`，水平 `0.8em`（代码字号）、
-垂直 `0.5em`，等宽族 `mono`。
+因此三种渲染器只画背景矩形（若有）、框线和已有坐标，不再各自计算内边距。
+Plex 参考模板是教科书式样张：左右各 2em 缩进使框居中，代码在框内左对齐，
+无底色，`line-numbers: true`，`code-rules: true`，行号 7.5pt 灰色，框线 0.5pt。
 
 ### 6.2 流程图
 
@@ -389,7 +398,7 @@ pub struct StyledDoc {
 这份模板把 pandoc 的 `soma.latex` 页面设计搬成纯 YAML：A4、1in 页边距、
 IBM Plex Sans SC 正文 10pt / 1.5 行高 / 0.03em 字距、零首行缩进 + 14pt 段距、H1 居中、
 默认不带目录、LaTeX article 的标题尺寸、斜体引文、booktabs 三线表、拼音
-索引，以及 Rust book 的代码块面板与 mdBook Rust 语法配色。它也是 CLI 的
+索引，以及教科书式带行号、无底色的代码块与 mdBook Rust 语法配色。它也是 CLI 的
 **内置默认模板**（ADR-0088）；旧默认已归档为 `examples/templates/latex-article.yaml`。
 
 模板版本 3 面向提案文档做了一轮整体收尾：单元格 1.45 行高 + 0.15em 上下留白，

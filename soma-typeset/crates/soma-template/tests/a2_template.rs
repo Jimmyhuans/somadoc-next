@@ -764,21 +764,41 @@ fn plex_reference_template_matches_the_pandoc_design() {
     assert_eq!(template.table.rule.value, Rational::ZERO);
     assert_eq!(template.table.column_rule.value, Rational::ZERO);
 
-    // ADR-0090: the code panel is a template declaration, not a renderer
-    // constant.
+    // ADR-0151: the reference listing is a textbook one — a centred box with
+    // hairline rules, no fill, and a quiet line-number gutter.
+    assert_eq!(declaration("codeBlock", None, Property::Background), None);
     assert_eq!(
-        declaration("codeBlock", None, Property::Background),
-        Some(&PropertyValue::Color(0xf6f7f6))
-    );
-    let pad = Rational::new(1, 2).expect("0.5em");
-    let pad = soma_template::LengthSpec::new(pad, Unit::Em);
-    assert_eq!(
-        declaration("codeBlock", None, Property::PaddingTop),
-        Some(&PropertyValue::Length(pad))
+        declaration("codeBlock", None, Property::LineNumbers),
+        Some(&PropertyValue::Bool(true))
     );
     assert_eq!(
-        declaration("codeBlock", None, Property::PaddingBottom),
-        Some(&PropertyValue::Length(pad))
+        declaration("codeBlock", None, Property::CodeRules),
+        Some(&PropertyValue::Bool(true))
+    );
+    assert_eq!(
+        declaration("codeBlock", None, Property::CodeLabel),
+        Some(&PropertyValue::Bool(true))
+    );
+    assert_eq!(
+        declaration("codeBlock", None, Property::IndentLeft),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(2, 1).expect("2em"),
+            Unit::Em
+        )))
+    );
+    assert_eq!(
+        declaration("codeLineNumber", None, Property::FontSize),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(15, 2).expect("7.5pt"),
+            Unit::Pt
+        )))
+    );
+    assert_eq!(
+        declaration("codeRule", None, Property::RuleWidth),
+        Some(&PropertyValue::Length(soma_template::LengthSpec::new(
+            Rational::new(1, 2).expect("0.5pt"),
+            Unit::Pt
+        )))
     );
 
     // ADR-0091: mdBook's Rust palette.
@@ -787,6 +807,42 @@ fn plex_reference_template_matches_the_pandoc_design() {
     assert_eq!(template.syntax.color(SyntaxClass::Keyword), Some(0x9d00ec));
     assert_eq!(template.syntax.color(SyntaxClass::String), Some(0x008200));
     assert_eq!(template.syntax.color(SyntaxClass::Function), Some(0x0030f2));
+}
+
+#[test]
+fn generated_code_furniture_is_a_valid_selector() {
+    let source = r##"
+name: furniture
+page:
+  size: A4
+  margin: 20mm
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10pt
+  - selector:
+      element: codeBlock
+    declarations:
+      line-numbers: true
+  - selector:
+      element: codeLineNumber
+    declarations:
+      font-size: 7pt
+  - selector:
+      element: codeRule
+    declarations:
+      rule-width: 0.5pt
+  - selector:
+      element: codeContinuation
+    declarations:
+      color: "#888888"
+  - selector:
+      element: tableContinuation
+    declarations:
+      font-size: 8pt
+"##;
+    parse_template(source).expect("generated furniture selectors are valid");
 }
 
 #[test]

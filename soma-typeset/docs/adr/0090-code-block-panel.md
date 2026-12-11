@@ -1,6 +1,8 @@
 # ADR-0090: Code block panels use background and padding from the template
 
 - Status: Accepted
+- Superseded in part by: [ADR-0151](0151-textbook-code-listing.md) (the Plex
+  reference no longer fills the panel; the background/padding box model stays)
 - Date: 2026-11-25
 - Related: ADR-0091 (syntax palette), ADR-0089 (monospace family),
   ADR-0088 (Plex default), ADR-0081 (Plex reference)
