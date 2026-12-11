@@ -122,9 +122,9 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   本图集不是发布说明，而是<strong>当期状态的可追溯切片</strong>：每个数字都有出处，
   每个优势都带边界，每个未完成项都显式登记。</p>
   <dl class="meta">
-    <div><dt>构建</dt><dd><code>main@a614d99</code> · 教科书代码块（居中细线框）</dd></div>
+    <div><dt>构建</dt><dd><code>main@69da21f</code> · 教科书代码块（居中细线框）</dd></div>
     <div><dt>日期</dt><dd>2026-12-12</dd></div>
-    <div><dt>规模</dt><dd>29 个 crate · 103,416 行 Rust · 150 份 ADR · 1,097 个测试</dd></div>
+    <div><dt>规模</dt><dd>29 个 crate · 103,417 行 Rust · 150 份 ADR · 1,097 个测试</dd></div>
     <div><dt>环境</dt><dd>Linux x86_64 · Rust 1.100 · <code>wasm32-wasip1</code> · <code>wasm32-unknown-unknown</code> · A4 / 10pt 基准</dd></div>
     <div><dt>字体</dt><dd>默认模板 IBM Plex Sans SC 正文/标题 · Noto Sans Mono 代码 · 数学 New Computer Modern Math · 浏览器校样/PDF 用 GB2312 一、二级子集（7,199 字）</dd></div>
     <div><dt>数据源</dt><dd><code>docs/*.md</code> · <code>docs/adr/0001–0151</code> · <code>scripts/gates.sh</code> · <code>scripts/studio.sh</code> · <code>scripts/local-assets.sh</code> · <code>corpus/zh</code> · <code>docs/competitive/benchmark-zh</code></dd></div>
@@ -150,7 +150,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   <div class="counter"><b>1,097</b><span>测试 / 0 失败</span></div>
   <div class="counter"><b>12 + S</b><span>门禁检查 / 全绿</span></div>
   <div class="counter"><b>145</b><span>ADR / 冻结架构</span></div>
-  <div class="counter"><b>29</b><span>crate / 103,416 行</span></div>
+  <div class="counter"><b>29</b><span>crate / 103,417 行</span></div>
 </div>
 
 <table>
@@ -164,7 +164,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
     <tr><td>确定性</td><td>全整数（1/4096 em），canonical JSON，native 与 <code>wasm32-wasip1</code> / <code>wasm32-unknown-unknown</code> 同哈希</td><td>无 <code>f32</code>；哈希覆盖 param/rules/metrics/template/engine；Studio S5/S12</td></tr>
     <tr><td>语料基线</td><td><span class="mono">ALL,44,599,1141,0,0,1,0,0,4,809,866,850,0</span></td><td>Gate Q′；12 份中文文档；0 过度压缩、0 紧急回退、1 处续排、0 孤行/寡行</td></tr>
     <tr><td>K-P 性能</td><td>混排 2000 atoms p95 <b>1.12 ms</b>；4000 atoms <b>2.26 ms</b>；纯中文 2000 atoms 0.22 ms</td><td>本机 release，预算 ≤2000 atoms 20 ms、≤4000 atoms 80 ms，<code>bench --check</code> PASS</td></tr>
-    <tr><td>浏览器 Studio</td><td>整个引擎链入 wasm；校样、校验、TikZ、PDF 全在本地；线上默认单文件 <code>welcome.md</code></td><td><code>soma-studio-ui</code> 5,051,692 B 原始 / 1,920,956 B gzip / 1,151,782 B brotli；S1–S10 + S12–S21</td></tr>
+    <tr><td>浏览器 Studio</td><td>整个引擎链入 wasm；校样、校验、TikZ、PDF 全在本地；线上默认单文件 <code>welcome.md</code></td><td><code>soma-studio-ui</code> 5,051,660 B 原始 / 1,920,775 B gzip / 1,151,453 B brotli；S1–S10 + S12–S21</td></tr>
     <tr><td>浏览器字体</td><td>GB2312 一、二级子集 7,199 字，校样与 PDF 共用同一套 TTF/OTF；数学面保留完整</td><td>7 个文件共 8,891,980 B（Plex/宋体/等宽/数学）；无需覆盖检查，无 19 MB 回退；边界 D119</td></tr>
     <tr><td>本地 PDF</td><td><code>soma-render-pdf</code> 在 wasm 内运行，直接下载 Blob</td><td>welcome 文档 120 KB / 约 50 ms（S12）；教材/书稿仍由 CLI 生成</td></tr>
     <tr><td>线上部署</td><td><code>somadoc.art</code>：默认浏览器本地；<code>?server=1</code> 保留服务端文件树与 native 对照</td><td>14 MB 解包 / 8.6 MB 压缩包；HTTPS + HTTP/2；编辑与导出路径无 <code>/api</code></td></tr>
@@ -239,7 +239,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
     <line x1="232" y1="85" x2="760" y2="85"/>
     <line x1="232" y1="114" x2="760" y2="114"/>
     <line x1="232" y1="143" x2="747" y2="143"/>
-    <line x1="232" y1="172" x2="707" y2="172"/>
+    <line x1="232" y1="172" x2="760" y2="172"/>
     <line x1="232" y1="201" x2="654" y2="201"/>
     <line x1="232" y1="230" x2="720" y2="230"/>
     <line x1="232" y1="259" x2="734" y2="259"/>
@@ -252,7 +252,6 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   <g stroke="#b98b6a" stroke-width="1.4" stroke-dasharray="2 4">
     <line x1="720" y1="56" x2="760" y2="56"/>
     <line x1="747" y1="143" x2="760" y2="143"/>
-    <line x1="707" y1="172" x2="760" y2="172"/>
     <line x1="654" y1="201" x2="760" y2="201"/>
     <line x1="720" y1="230" x2="760" y2="230"/>
     <line x1="734" y1="259" x2="760" y2="259"/>
@@ -265,7 +264,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
     <circle cx="760" cy="85" r="4.5"/>
     <circle cx="760" cy="114" r="4.5"/>
     <circle cx="747" cy="143" r="4.5"/>
-    <circle cx="707" cy="172" r="4.5"/>
+    <circle cx="760" cy="172" r="4.5"/>
     <circle cx="654" cy="201" r="4.5"/>
     <circle cx="720" cy="230" r="4.5"/>
     <circle cx="734" cy="259" r="4.5"/>
@@ -280,7 +279,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
     <text x="770" y="89">14 块 / 17 行内</text>
     <text x="770" y="118">纯 YAML</text>
     <text x="770" y="147">预算 PASS</text>
-    <text x="770" y="176">D92</text>
+    <text x="770" y="176">K-P + 续排</text>
     <text x="770" y="205" fill="#7a5a20">ParamOnly</text>
     <text x="770" y="234" fill="#7a5a20">D97 / D98</text>
     <text x="770" y="263">CFF/TTF</text>
@@ -304,7 +303,7 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
     <tr><td>DocIR</td><td>14 块 / 17 行内；语义，无物理样式；<code>soma.doc/3</code></td><td>Gate A 禁止物理样式字段；表格/公式/脚注/索引/注音都有节点</td></tr>
     <tr><td>模板 / 样式</td><td>纯 YAML；<code>within</code> 选择器；页母版；封面；目录；编号；<code>soma.template/9</code></td><td><code>soma-template</code>；属性白名单在 <code>Property</code>/<code>PROPERTY_ORDER</code></td></tr>
     <tr><td>盒树 / 行内 K-P</td><td>原子 + 边界；行边裁剪；强制断行；缩放/升部/降部；<code>soma.pages/11</code></td><td>内核冻结（ADR-0007）；只允许默认 0 的扩展</td></tr>
-    <tr><td>分页 / 脚注</td><td>逐行垂直 K-P；表格续排带（续表 + 外框线）；代码块行号/框线与超高代码块分页；脚注迭代；widow/orphan；章节起始母版</td><td><code>soma-layout</code>；D92 记垂直页 badness 的 body 参照问题</td></tr>
+    <tr><td>分页 / 脚注</td><td>逐行垂直 K-P；表格续排带（续表 + 外框线）；代码块行号/框线与超高代码块分页；脚注迭代；widow/orphan；章节起始母版</td><td><code>soma-layout</code>；D92 已关闭：body 参照取文档行高，零值兜底按版心容量/40，不取页首项</td></tr>
     <tr><td>中文规则</td><td>标点类、禁则、挤压、悬挂、行边裁剪、连字符、注音、句读</td><td><code>soma-rules</code>；规则表带 <code>ruleId</code> 与来源；未核实规则只能软约束</td></tr>
     <tr><td>数学</td><td>TeX 8 类 + 8×8 间距；分数/根式/上下标/大算符/定界符/重音；行内 Rel/Bin 断行</td><td>ADR-0070；<code>soma.metrics/7</code>；D97/D98 留装配件/横向变体与重音 kern</td></tr>
     <tr><td>字体 / 度量</td><td>字体指纹、度量表生成、逐字选面、救援面、CFF/TTF</td><td><code>tools/metrics-gen</code>；<code>soma.metrics/7</code>；CFF 无字形纵向墨迹</td></tr>
@@ -570,8 +569,8 @@ D91 已关闭（ADR-0072 候选窗口），<code>bench --check</code> PASS。</f
   <caption>表 3b · 浏览器本地 Studio 的量级</caption>
   <thead><tr><th>项目</th><th>数值</th><th>口径 / 出处</th></tr></thead>
   <tbody>
-    <tr><td>wasm 模块</td><td class="num">5,051,692 B</td><td><code>soma-studio-ui-707d403d7ad9ca7e_bg.wasm</code></td></tr>
-    <tr><td>wasm 传输</td><td class="num">1,920,956 B gzip<br>1,151,782 B brotli</td><td>本机构建产物；Trunk <code>filehash=true</code></td></tr>
+    <tr><td>wasm 模块</td><td class="num">5,051,660 B</td><td><code>soma-studio-ui-502f9225a7cdb75_bg.wasm</code></td></tr>
+    <tr><td>wasm 传输</td><td class="num">1,920,775 B gzip<br>1,151,453 B brotli</td><td>本机构建产物；Trunk <code>filehash=true</code></td></tr>
     <tr><td>字体 v2</td><td class="num">8,891,980 B / 7 文件</td><td>Plex 正/粗 1.675/1.665 MB；宋体正/粗 2.141/2.182 MB；数学 1.187 MB；等宽 20.8/20.6 KB</td></tr>
     <tr><td>本地 PDF</td><td class="num">120 KB / ~50 ms</td><td>S12；welcome 文档；字体来自同一份缓存</td></tr>
     <tr><td>部署包</td><td class="num">8.6 MB tar / 14 MB 解包</td><td><code>somadoc.art</code>：单 Markdown + 模板/引擎/度量 + dist</td></tr>
@@ -651,7 +650,8 @@ Consequences / Alternatives」，再动代码。冻结后的架构只允许由�
   <li><b>续排表头孤行。</b>表头落在页底，正文从下一页开始。<em>修复</em>：表头与首个行带
   <code>can_break = false</code>，续排页重复表头。</li>
   <li><b>垂直页坏度的 body 参照取错。</b>用「页首项高度」当归一化基准，页首是图时半页空白只算 86 点坏度，
-  DP 宁愿留洞。<em>现状</em>：D92 已登记，尚未修；修法是把 body 改用正文行高。</li>
+  DP 宁愿留洞。<em>修复</em>：D92 关闭——body 用文档行高；pagination 层的零值兜底按版心容量/40，
+  不再读页首项。</li>
   <li><b>旧 wasm 配新字体 404。</b>浏览器缓存了固定名的旧 wasm，而部署已经把
   <code>/fonts/v1/</code> 换成 <code>/fonts/v2/</code>；旧模块继续请求已删除的字体与插图，
   PDF 导出报 404。<em>修复</em>：Trunk <code>filehash=true</code>，<code>index.html</code>
@@ -850,7 +850,7 @@ Axum 的 <code>soma-studio</code> 只保留文件读写、字体服务和可选�
 
 <h3>10.2 验证与数字</h3>
 <ul>
-  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,096 passed / 1 ignored</b>；共 150 份 ADR、29 个 crate、103,416 行 Rust。</li>
+  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,096 passed / 1 ignored</b>；共 150 份 ADR、29 个 crate、103,417 行 Rust。</li>
   <li><b>浏览器门禁：</b>公网 <code>?selftest=1</code> → S1–S10 + S12–S21 全过；S12 为本地 PDF 120 KB / 50 ms，S13 为浏览器 File 打开 HTML 并重建，S14 为源文诊断面板 + 波浪线 + 点击定位，S15–S17 为模板预设/保存与宋体 PDF，S18 为 AI 风格数学，S19 为引用块硬换行与引用内表格，S20 为跨页表格续表，S21 为长代码框分页、行号与续页标记。</li>
   <li><b>静态门禁：</b><code>scripts/static.sh</code> → 无 Axum 的文件服务器上 S1/S3–S10/S12–S21 全过；会话 0 次 <code>/api</code>；<code>/api/health</code> 为 404。</li>
   <li><b>服务端门禁：</b><code>scripts/studio.sh</code> → S1–S11 全过；S2/S11 在本地模式按设计跳过。</li>
