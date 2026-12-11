@@ -324,7 +324,7 @@ pub(crate) fn place_greedy(
         let floor = if index == 0 { 0 } else { ends[index - 1] };
         while ends[index] > floor + 1 {
             let last = ends[index] - 1;
-            if items[last].can_break || items[last].part == 0 {
+            if items[last].can_break {
                 break;
             }
             ends[index] -= 1;

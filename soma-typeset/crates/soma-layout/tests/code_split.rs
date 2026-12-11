@@ -3,7 +3,7 @@
 mod common;
 
 use common::{document, engine, metrics, styled, TIGHT};
-use soma_doc::block::CodeBlock;
+use soma_doc::block::{CodeBlock, Heading};
 use soma_doc::node::NodeMeta;
 use soma_doc::Block;
 use soma_layout::{layout, BoxKind};
@@ -35,6 +35,35 @@ fn a_short_code_panel_stays_one_panel() {
         .filter(|block| block.kind == BoxKind::Code)
         .collect();
     assert_eq!(panels.len(), 1, "a panel that fits is not cut");
+}
+
+#[test]
+fn a_heading_does_not_orphan_before_a_tall_code_panel() {
+    let heading = Block::Heading(Heading::new(
+        NodeMeta::synthesized(),
+        2,
+        vec![soma_doc::Text::new(NodeMeta::synthesized(), "长代码框").into()],
+    ));
+    let doc = document(vec![heading, dense_code(80)]);
+    let styled = styled(&doc, TIGHT);
+    let heading_style = styled
+        .style_of(doc.blocks[0].meta().id)
+        .and_then(|id| styled.style(id))
+        .expect("heading style");
+    assert!(
+        heading_style.keep_with_next,
+        "fixture heading keeps with next"
+    );
+    let page = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    for page in &page.pages {
+        let last = page.blocks.last().expect("page has blocks");
+        assert_ne!(
+            last.kind,
+            BoxKind::Heading,
+            "page {} ends with a heading whose code panel starts on the next page",
+            page.number
+        );
+    }
 }
 
 #[test]

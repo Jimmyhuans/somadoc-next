@@ -2140,11 +2140,20 @@ impl Builder<'_> {
                 }
                 Block::CodeBlock(node) => {
                     let style = self.style(node.meta.id, fallback);
+                    // A heading that must stay with this panel reduces the
+                    // first panel's budget. Without this, a full-page first
+                    // chunk can leave the heading alone at the foot of a page.
+                    let reserve = items
+                        .last()
+                        .filter(|item| item.keep_with_next)
+                        .map(|item| Width(item.height.0 + item.after.width.0))
+                        .unwrap_or(Width::ZERO);
                     items.extend(self.code_items(
                         node.meta.id,
                         node.lang.as_deref(),
                         &node.value,
                         style,
+                        reserve,
                     )?);
                 }
                 Block::Diagram(node) => {
@@ -3788,17 +3797,19 @@ impl Builder<'_> {
         lang: Option<&str>,
         value: &str,
         style_id: StyleId,
+        reserve: Width,
     ) -> Result<Vec<FlowItem>, LayoutError> {
         let Some(item) = self.code_item(node, lang, value, style_id)? else {
             return Ok(Vec::new());
         };
-        if item.height.0 <= self.page_height.0 {
-            return Ok(vec![item]);
-        }
         let computed = self.computed(style_id);
         let pad_top = computed.padding_top;
         let pad_bottom = computed.padding_bottom;
-        let available = (self.page_height.0 - pad_top.0 - pad_bottom.0).max(1);
+        let available_rest = (self.page_height.0 - pad_top.0 - pad_bottom.0).max(1);
+        let available_first = (available_rest - reserve.0).max(computed.line_height.0.max(1));
+        if item.height.0 <= available_first {
+            return Ok(vec![item]);
+        }
         let mut block = item.blocks[0].clone();
         let lines = core::mem::take(&mut block.lines);
         if lines.is_empty() {
@@ -3820,7 +3831,12 @@ impl Builder<'_> {
         let mut start = 0usize;
         let mut used = 0i32;
         for (index, height) in effective.iter().enumerate() {
-            if index > start && used + *height > available {
+            let limit = if ranges.is_empty() {
+                available_first
+            } else {
+                available_rest
+            };
+            if index > start && used + *height > limit {
                 ranges.push((start, index));
                 start = index;
                 used = 0;
