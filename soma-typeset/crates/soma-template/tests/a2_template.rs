@@ -758,7 +758,8 @@ fn plex_reference_template_matches_the_pandoc_design() {
         Some(&PropertyValue::Align(soma_core::Align::Center))
     );
 
-    let header_rule = Rational::new(6, 10).expect("0.6pt");
+    // ADR-0156: booktabs' lightrule is 0.05 em, which is 0.5 pt at 10 pt.
+    let header_rule = Rational::new(5, 10).expect("0.5pt");
     assert_eq!(template.table.header_rule.value, header_rule);
     assert_eq!(template.table.header_rule.unit, Unit::Pt);
     assert_eq!(template.table.rule.value, Rational::ZERO);

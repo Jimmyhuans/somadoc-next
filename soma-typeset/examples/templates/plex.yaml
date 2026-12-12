@@ -55,7 +55,8 @@ table:
   # pandoc reference; keep its content width and centre it.
   width: natural
   rule-width: 0
-  header-rule-width: 0.6pt
+  # booktabs' lightrule (0.05 em) and heavyrule (0.08 em) at 10 pt.
+  header-rule-width: 0.5pt
   outer-rule-width: 0.8pt
   column-rule-width: 0
   outer-column-rule-width: 0
@@ -366,10 +367,11 @@ styles:
       space-before: 0pt
       space-after: 14pt
 
-  # Cells breathe: a 1.45 line height and a 0.15 em symmetric pad keep a dense
-  # capability matrix readable without changing the table's width. Two
-  # adjacent rows meet at 0.3 em, about three points at 10 pt. The 1.45 keeps
-  # capabilities at two pages after the body moved to 1.5 (ADR-0138).
+  # Cells sit on the table's rhythm: the body line height, no extra
+  # paragraph pad. Booktabs has no vertical air between body rows, and the
+  # layout centres each cell line's leading so the glyphs sit between the
+  # rules instead of hanging under the top rule. Two adjacent rows therefore
+  # meet at one line height, about 14.5 pt at 10 pt.
   - selector:
       element: paragraph
       within: cell
@@ -378,8 +380,8 @@ styles:
       align: left
       line-height: 1.45
       letter-spacing: 0
-      space-before: 0.15em
-      space-after: 0.15em
+      space-before: 0
+      space-after: 0
 
   # Header rows are marked `role: header` by `Row::new`, so a template can
   # style them without a separate element. Bold only: the cell size and row

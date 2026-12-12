@@ -2401,6 +2401,22 @@ impl Builder<'_> {
                                         );
                                     placed.y = height;
                                     height = height + placed.height;
+                                    // Body text keeps its leading below the
+                                    // baseline so lines sit on the page grid.
+                                    // A table cell has no next line to reach,
+                                    // so that leading shows up as a hole under
+                                    // the glyphs. Centre the extra leading in
+                                    // each cell line instead: the text then
+                                    // sits between the rules, as booktabs does
+                                    // (ADR-0156).
+                                    for line in &mut placed.lines {
+                                        let extra = line.line.height.0
+                                            - line.line.ascent.0
+                                            - line.line.descent.0;
+                                        if extra > 0 {
+                                            line.y = line.y + Width(extra / 2);
+                                        }
+                                    }
                                     // The structure tree needs the grid
                                     // position; the box tree only has pixels.
                                     self.text.mark_cell(

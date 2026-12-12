@@ -2,6 +2,13 @@
 
 ## Unreleased — 2026-12-12
 
+- Table cells now centre their line-box leading, and the Plex reference drops
+  the 0.15 em cell paragraph pad. The header sat high in its row and the
+  midrule was 8.5 pt below the header ink; rows were 17.5 pt apart. The cell
+  text now sits between the rules (gaps 4.7–4.9 pt at 10 pt, body rows
+  14.5 pt), matching a measured booktabs XeLaTeX table (4.7–5.3 pt, 14.35 pt).
+  Plex's header rule becomes 0.5 pt (booktabs' light rule). The Plex template
+  hash moves; the `table-page` corpus sample is unchanged. ADR-0156.
 - A table delimiter cell may contain one or two hyphens, not only three or
   more. A model-formatted table such as `| -- | ---- |` was parsed as a
   paragraph; it is now a table. Dash-derived column shares are taken only

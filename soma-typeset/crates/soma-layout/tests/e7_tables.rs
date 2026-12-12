@@ -97,6 +97,38 @@ fn cell_vertical_margins_reach_the_row_height() {
 }
 
 #[test]
+fn cell_lines_centre_their_leading() {
+    // A one-line cell has no next line on the page grid to reach; its extra
+    // leading is split above and below the glyphs so the text sits between
+    // the rules (ADR-0156).
+    let table = Table::new(
+        NodeMeta::synthesized(),
+        columns(1),
+        vec![Row::new(
+            NodeMeta::synthesized(),
+            false,
+            vec![cell("甲", 1, 1)],
+        )],
+    );
+    let doc = document(vec![Block::Table(table)]);
+    let styled = styled(&doc, TIGHT);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = layout.pages[0]
+        .blocks
+        .iter()
+        .find(|block| block.kind == BoxKind::TableCell)
+        .expect("cell block");
+    let line = &block.lines[0];
+    let extra = line.line.height.0 - line.line.ascent.0 - line.line.descent.0;
+    assert!(extra > 0, "the test font must have leading to split");
+    assert_eq!(
+        line.y.0,
+        extra / 2,
+        "half the line-box leading sits above the glyphs"
+    );
+}
+
+#[test]
 fn a_rowspan_cell_covers_its_rows_without_overlap() {
     let tall_text = "跨行内容".repeat(12);
     let (tall, _) = cell_with_id(&tall_text, 1, 2);

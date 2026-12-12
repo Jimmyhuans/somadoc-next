@@ -144,12 +144,14 @@ Markdown 竖线表格的分隔行里，破折号越多那一列越宽；全列�
 `column-rule-width`（以及左右框 `outer-column-rule-width`）写上。
 `rule-style: dashed` 用固定 3:2 的线段/间隔，线段长度随线宽缩放，断点从每段线起点算。
 跨行/跨列单元会挡住穿过它的线：横线按列分段，竖线按行分段；表头带单独切分，
-续页重画的表头自带左右框。横线上下各留 `1/4em` 的空（ADR-0084），
-表体行保持正常行高；表格整体的 `space-before/space-after` 来自
-`element: table` 规则。左右内边距仍用 `within: cell` + `indent-left/right`
-（ADR-0019）。单元格内段落的 `space-before` / `space-after` 计入行高：
-默认 Plex 模板用 `0.15em`，相邻两行因此有 `0.3em`（10pt 时约 3pt）的空隙；
-不写这两个值时保持旧的紧凑行高。表头行的 `row` 带 `role: header`，可用
+续页重画的表头自带左右框。横线上下各留 `1/4em` 的空（ADR-0084），表体行保持正常行高；表格整体的
+`space-before/space-after` 来自 `element: table` 规则。左右内边距仍用
+`within: cell` + `indent-left/right`（ADR-0019）。单元格内的行盒会把多出的
+leading 上下均分（ADR-0156），所以文字在行内垂直居中；Plex 不再给 cell
+段落加 `space-before/space-after`，相邻表体行只隔一个行高（10pt 时约
+14.5pt），三线表的“文字—线”间距约 4.8pt，与 booktabs 的参考值一致。
+模板可以继续用 `within: cell` + `space-before/space-after` 主动增加行间空隙；
+文字仍会在各自行盒内居中。表头行的 `row` 带 `role: header`，可用
 `element: row` + `role: header` 加粗；GFM/HTML 的列对齐（`:---` / `:---:` /
 `---:`）写入 `Column.align`，布局会覆盖模板的通用 cell `align`（ADR-0137）。
 

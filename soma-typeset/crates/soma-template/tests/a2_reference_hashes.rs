@@ -13,7 +13,8 @@
 //! ADR-0143 added 0.03 em body tracking and zeroed it in table cells;
 //! ADR-0144 centred the code panel and its block quotes; ADR-0151 turned the
 //! Plex listing into a textbook one (line numbers, no fill, no padding), so its
-//! hash and length moved again.
+//! hash and length moved again; ADR-0156 removed the table cell paragraph pad
+//! and set booktabs' light rule, so the Plex hash moved once more.
 
 use soma_template::parse_template;
 
@@ -29,8 +30,8 @@ const BOOK: &str = include_str!(concat!(
 #[test]
 fn reference_templates_keep_their_canonical_hashes() {
     let plex = parse_template(PLEX).expect("plex reference template");
-    assert_eq!(plex.template_hash().0, 15_940_569_466_188_358_229);
-    assert_eq!(plex.canonical_json().len(), 18_883);
+    assert_eq!(plex.template_hash().0, 1_580_632_172_797_625_512);
+    assert_eq!(plex.canonical_json().len(), 18_881);
 
     let book = parse_template(BOOK).expect("book reference template");
     assert_eq!(book.template_hash().0, 9_056_451_775_663_513_041);
