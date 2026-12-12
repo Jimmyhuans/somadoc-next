@@ -2,6 +2,11 @@
 
 ## Unreleased — 2026-12-12
 
+- Pasting a draft with two-space hard breaks after CJK characters no longer
+  kills the Studio. The paragraph joiner removed one byte from the trimmed
+  line, which panicked inside `。`; it now strips only a trailing backslash.
+  A wasm panic also shows a red banner instead of looking like an ignored
+  paste. ADR-0157.
 - Table cells now centre their line-box leading, and the Plex reference drops
   the 0.15 em cell paragraph pad. The header sat high in its row and the
   midrule was 8.5 pt below the header ink; rows were 17.5 pt apart. The cell

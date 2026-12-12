@@ -429,6 +429,18 @@ fn table_dashes_become_column_shares() {
 }
 
 #[test]
+fn a_two_space_hard_break_after_cjk_does_not_split_a_character() {
+    // Two trailing spaces mean a hard break; the parser used to remove one
+    // *byte* from the trimmed line, which panicked inside a CJK character.
+    let document = parse_markdown("第一行。  \n第二行，继续。  \n第三行。\n");
+    document.validate().expect("valid DocIR");
+    let text = document.plain_text();
+    assert!(text.contains("第一行"), "{text:?}");
+    assert!(text.contains("第二行"), "{text:?}");
+    assert!(text.contains("第三行"), "{text:?}");
+}
+
+#[test]
 fn a_two_dash_delimiter_is_still_a_table() {
     let document = parse_markdown("| 阶段 | 交付 |\n| -- | -- |\n| V0 | 预测 |\n");
     let Block::Table(table) = &document.blocks[0] else {

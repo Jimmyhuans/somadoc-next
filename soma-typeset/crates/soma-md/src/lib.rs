@@ -382,8 +382,11 @@ pub fn parse_markdown_with_meta(source: &str, meta: DocumentMeta) -> Document {
             let next_break = ends_with_hard_break(next_text);
             body.push(if hard_break { '\n' } else { ' ' });
             let trimmed = next_text.trim_end();
+            // A hard break is two trailing spaces or a backslash. `trim_end`
+            // already removed the spaces, so only a backslash is left to drop;
+            // slicing one *byte* off a CJK line would split a character.
             let trimmed = if next_break {
-                trimmed[..trimmed.len() - 1].trim_end()
+                trimmed.strip_suffix('\\').unwrap_or(trimmed).trim_end()
             } else {
                 trimmed
             };
