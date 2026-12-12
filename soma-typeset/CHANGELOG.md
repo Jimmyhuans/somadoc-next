@@ -2,6 +2,13 @@
 
 ## Unreleased — 2026-12-12
 
+- A page that ends with a table now pays page badness unless the table
+  continues from an earlier page. ADR-0150 exempted every table-ending page,
+  so a short table could end a half-empty page for free: a seven-row table in
+  a long strategy draft ended page 2 at 48% and pushed the following
+  paragraphs to later pages. The DP now fills the page; a long table's
+  continuation pages keep their ragged-end exemption. No schema or hash
+  change. ADR-0154.
 - Han-gap justification now has a price. `BoundaryRole::CjkGap` tags the
   automatic gap between two CJK atoms, and `costs.cjk_gap` (weight 2,000 in
   `default-v1`) charges the opening a line asks of those gaps. A line that

@@ -245,7 +245,18 @@ fn place_segment(
                             .is_none_or(|next| next.id != here.id),
                         None => false,
                     };
-                    if !ends_table {
+                    // The exemption is for a table that *continues* from an
+                    // earlier page: its last band ends where the page ran
+                    // out, so the leftover is the table's own ragged end,
+                    // not a hole to balance. A table that starts and ends on
+                    // this page with room left gets the ordinary badness, so
+                    // the DP fills the page instead of leaving a hole.
+                    let table_continued = ends_table
+                        && matches!(
+                            (items[j].table, table_first),
+                            (Some(here), Some(first)) if here.id == first.id && first.row > 0
+                        );
+                    if !table_continued {
                         cost += page_badness(
                             total,
                             capacity_units,
@@ -538,7 +549,17 @@ pub(crate) fn score_pages(
                     .is_none_or(|next| next.id != here.id),
                 None => false,
             };
-            if !ends_table {
+            let here = items.get(end.saturating_sub(1)).and_then(|item| item.table);
+            let first = here.and_then(|here| {
+                items[previous..end]
+                    .iter()
+                    .find_map(|item| item.table.filter(|table| table.id == here.id))
+            });
+            // Only a table that continues from an earlier page may end a page
+            // short for free; see the DP above.
+            let table_continued =
+                ends_table && matches!((here, first), (Some(_), Some(first)) if first.row > 0);
+            if !table_continued {
                 cost += page_badness(
                     natural,
                     capacity.0 as i64,
@@ -547,16 +568,10 @@ pub(crate) fn score_pages(
                     body,
                     params.badness_scale,
                 );
-            } else if let Some(here) = items.get(end.saturating_sub(1)).and_then(|item| item.table)
-            {
-                if let Some(first) = items[previous..end]
-                    .iter()
-                    .find_map(|item| item.table.filter(|table| table.id == here.id))
-                {
-                    let body_start = first.row.max(here.header_rows);
-                    if here.row_count.saturating_sub(body_start) < 2 {
-                        cost += params.club_penalty;
-                    }
+            } else if let (Some(here), Some(first)) = (here, first) {
+                let body_start = first.row.max(here.header_rows);
+                if here.row_count.saturating_sub(body_start) < 2 {
+                    cost += params.club_penalty;
                 }
             }
             cost += items[previous..end]
@@ -796,6 +811,46 @@ mod tests {
             master: 0,
             table: None,
         }
+    }
+
+    fn table_row(height: i32, row: u32, row_count: u32) -> VItem {
+        let mut item = item(height, false);
+        item.table = Some(crate::TableContext {
+            id: 0,
+            row,
+            row_count,
+            header_rows: 1,
+            header_height: Width::ZERO,
+            continuation_height: Width::ZERO,
+        });
+        item
+    }
+
+    #[test]
+    fn a_short_table_does_not_excuse_a_short_page() {
+        // Header + three body rows (70 units), then fourteen paragraph lines.
+        // Ending the page at the table is only free when the table continues
+        // from an earlier page; here three more lines fit, so the DP must
+        // fill the page instead of leaving a hole after the table.
+        let mut items = vec![
+            table_row(10, 0, 4),
+            table_row(20, 1, 4),
+            table_row(20, 2, 4),
+            table_row(20, 3, 4),
+        ];
+        items.extend((0..14).map(|_| item(10, false)));
+        let ends = place_kp(
+            &items,
+            &[(0, items.len())],
+            Width(100),
+            &notes(),
+            VerticalParams::default_v1(),
+        )
+        .expect("feasible");
+        assert!(
+            ends[0] > 4,
+            "the page must not break right after a table with room left: {ends:?}"
+        );
     }
 
     fn notes() -> crate::NoteMap {
