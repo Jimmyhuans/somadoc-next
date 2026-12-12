@@ -172,6 +172,7 @@ only).
 | [0152](0152-cap-justification-at-stretch-budget.md) | Justification distributes at most the declared boundary stretch; an underfull line stays short instead of opening 2 em between Han characters | Accepted |
 | [0153](0153-cjk-gap-cost.md) | `BoundaryRole::CjkGap` tags the automatic Han gap; `default-v1` prices the opening a line asks of it (`costs.cjk_gap` = 2000), so an emergency line that leans on Han-gap stretch costs what it looks like; `modelVersion` 9 | Accepted |
 | [0154](0154-table-end-badness-only-for-continuations.md) | Only a table continuing from an earlier page may end a page without badness; a table that starts and ends on the same page pays it, so the DP fills the page instead of leaving a hole | Accepted |
+| [0155](0155-short-table-delimiters.md) | A delimiter cell may have one or two hyphens (GFM reads it as a table); dash-derived column shares are only taken when every cell has three or more, so a fitted separator is not a width request | Accepted |
 
 ## Rules
 

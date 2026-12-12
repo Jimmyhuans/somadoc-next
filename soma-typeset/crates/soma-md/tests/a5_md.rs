@@ -429,6 +429,34 @@ fn table_dashes_become_column_shares() {
 }
 
 #[test]
+fn a_two_dash_delimiter_is_still_a_table() {
+    let document = parse_markdown("| 阶段 | 交付 |\n| -- | -- |\n| V0 | 预测 |\n");
+    let Block::Table(table) = &document.blocks[0] else {
+        panic!("expected a table, got {:?}", document.blocks[0]);
+    };
+    assert_eq!(table.rows.len(), 2, "header plus one data row");
+}
+
+#[test]
+fn a_short_dash_run_is_not_a_width_hint() {
+    let document = parse_markdown(
+        "| 阶段 | 研究方向 | 核心交付 |\n| -- | ------------------------- | ---------------------- |\n| V0 | Behavioral Agent | 预测 |\n",
+    );
+    let Block::Table(table) = &document.blocks[0] else {
+        panic!("expected a table");
+    };
+    assert_eq!(
+        table
+            .columns
+            .iter()
+            .map(|column| column.share)
+            .collect::<Vec<_>>(),
+        vec![0, 0, 0],
+        "a separator formatted to fit is not a proportion request"
+    );
+}
+
+#[test]
 fn a_table_cell_can_hold_an_escaped_bar() {
     let document = parse_markdown("| 表达式 |\n| --- |\n| a \\| b |\n");
     let Block::Table(table) = &document.blocks[0] else {

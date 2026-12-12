@@ -2,6 +2,11 @@
 
 ## Unreleased — 2026-12-12
 
+- A table delimiter cell may contain one or two hyphens, not only three or
+  more. A model-formatted table such as `| -- | ---- |` was parsed as a
+  paragraph; it is now a table. Dash-derived column shares are taken only
+  when every cell has at least three dashes, so a separator fitted to the
+  header width does not become a 1 em column. ADR-0155.
 - A page that ends with a table now pays page badness unless the table
   continues from an earlier page. ADR-0150 exempted every table-ending page,
   so a short table could end a half-empty page for free: a seven-row table in

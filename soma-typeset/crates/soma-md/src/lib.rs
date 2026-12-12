@@ -631,8 +631,11 @@ fn setext_underline(text: &str) -> Option<u8> {
 
 /// GFM table delimiter row: `| --- | :-: | ---: |`.
 ///
-/// The number of dashes is the column's relative width, as in pandoc's pipe
-/// tables: more dashes means a wider column. The counts are normalised to
+/// GFM accepts one or more hyphens per cell; three is only the conventional
+/// spelling. The number of dashes is a relative width hint (pandoc pipe
+/// tables), but a run shorter than three is not a layout request — an
+/// auto-formatted table often pads its separator to the header width without
+/// meaning it as a proportion (ADR-0155). The counts are normalised to
 /// per-mille so the layout's `Column.share` can carry them without physical
 /// units.
 fn table_delimiter(text: &str) -> Option<(Vec<CellAlign>, Vec<u16>)> {
@@ -650,7 +653,7 @@ fn table_delimiter(text: &str) -> Option<(Vec<CellAlign>, Vec<u16>)> {
         let left = cell.starts_with(':');
         let right = cell.ends_with(':');
         let body = cell.trim_start_matches(':').trim_end_matches(':');
-        if body.len() < 3 || !body.chars().all(|character| character == '-') {
+        if body.is_empty() || !body.chars().all(|character| character == '-') {
             return None;
         }
         aligns.push(match (left, right) {
@@ -667,8 +670,10 @@ fn table_delimiter(text: &str) -> Option<(Vec<CellAlign>, Vec<u16>)> {
 fn shares_from_dashes(dashes: &[u32]) -> Vec<u16> {
     // Equal dashes are the ordinary GFM spelling and carry no preference;
     // keeping them zero preserves the measured column widths. A differing
-    // dash run is the author asking for a different relative width.
-    if dashes.windows(2).all(|pair| pair[0] == pair[1]) {
+    // dash run is the author asking for a different relative width, but only
+    // when every run is long enough to read as a hint; one short cell means
+    // the separator was merely formatted to fit (ADR-0155).
+    if dashes.windows(2).all(|pair| pair[0] == pair[1]) || dashes.iter().any(|dashes| *dashes < 3) {
         return vec![0; dashes.len()];
     }
     let total: u32 = dashes.iter().sum();
@@ -2186,6 +2191,11 @@ mod unit_tests {
             table_delimiter("| --- | -------- |"),
             Some((vec![CellAlign::Default, CellAlign::Default], vec![272, 728])),
             "dash counts become relative column shares"
+        );
+        assert_eq!(
+            table_delimiter("| -- | --- |"),
+            Some((vec![CellAlign::Default, CellAlign::Default], vec![0, 0])),
+            "two dashes are a delimiter, not a width hint"
         );
     }
 }
