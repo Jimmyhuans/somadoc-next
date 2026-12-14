@@ -19,6 +19,7 @@ normative contracts with historical reports; the distinction matters.
 | [`math.md`](math.md) | Display and inline math subset |
 | [`tikz.md`](tikz.md) | TikZ subset and backends |
 | [`cli.md`](cli.md) | The `soma` command line |
+| [`mcp.md`](mcp.md) | MCP server, command registry and JSON-lines control protocol |
 | [`testing.md`](testing.md) | Test layout and gate map |
 | [`capabilities.md`](capabilities.md) | Frontend capability matrix |
 | [`corpus-calibration.md`](corpus-calibration.md) | Corpus and calibration numbers |

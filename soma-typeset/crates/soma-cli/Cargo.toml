@@ -5,6 +5,10 @@ edition = "2021"
 publish = false
 description = "Command-line entry point: source document + template -> HTML/SVG/canonical JSON."
 
+[lib]
+name = "soma_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "soma"
 path = "src/main.rs"
@@ -26,3 +30,12 @@ soma-render-html = { path = "../soma-render-html" }
 soma-render-svg = { path = "../soma-render-svg" }
 soma-render-pdf = { path = "../soma-render-pdf" }
 soma-template = { path = "../soma-template" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+rmcp = { version = "3.5", default-features = false, features = ["server", "macros", "transport-io"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync", "net", "io-util", "time"] }
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync", "net", "io-util", "time"] }

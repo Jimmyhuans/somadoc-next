@@ -2,6 +2,28 @@
 
 ## Unreleased — 2026-12-12
 
+- The CLI and automation surface are standardized on the PhotoCraft
+  pattern (ADR-0158). `soma-cli` now exposes a library with a strict
+  subcommand table: usage errors (unknown command or flag, missing value,
+  bad `--params` JSON) exit **2** instead of 1, and non-Unicode arguments
+  are reported without panicking. New subcommands: `soma commands
+  [--json] [--filter]` lists the command registry (`doc.check`, `doc.render`,
+  `doc.pages`, `doc.outline`, `text.extract`, `diagram.tikz`); `soma run`
+  opens one document, runs `--cmd` steps and prints each JSON result;
+  `soma batch --in --out` renders a directory and refuses `--out` equal to
+  `--in`; `soma serve` answers JSON lines (`engine.commands`,
+  `engine.execute`, `doc.open/inspect/render/save/close`, `session.list`,
+  `batch`, `methods`) on stdio or loopback TCP with an auth-first handshake;
+  `soma mcp` serves the same session over MCP (tools `command_list`,
+  `command_run`, `command_batch`, `doc_open`, `doc_inspect`, `doc_render`,
+  `doc_save`, `doc_close`; resources `soma://document`, `soma://commands`).
+  Automation file access is confined to `--automation-read-root` /
+  `--automation-write-root` (omitted authority fails closed, traversal and
+  escaping symlinks are rejected, writes are atomic), replies are capped at
+  8 MiB (5 MiB inline render output, 64 batch steps, 1 MiB request lines),
+  and unknown tool arguments return JSON-RPC `-32602`. No typesetting,
+  template or wasm change; see `docs/mcp.md`.
+
 - Pasting a draft with two-space hard breaks after CJK characters no longer
   kills the Studio. The paragraph joiner removed one byte from the trimmed
   line, which panicked inside `。`; it now strips only a trailing backslash.

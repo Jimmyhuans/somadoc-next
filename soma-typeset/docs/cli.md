@@ -4,7 +4,7 @@
 resolves one template, lays out, and renders. It never re-implements
 typesetting: the output is the same canonical result the gates hash.
 
-Design record: ADR-0029.
+Design record: ADR-0029 (the CLI) and ADR-0158 (automation).
 
 ## Commands
 
@@ -17,8 +17,16 @@ soma render --input <file|-> [--from md|html|tex|docx|pandoc-json] [--template <
             [--font-math <file[#index]>] [--font-fallback <file[#index]>] \
             [--hyphenation <auto|off|en-us|file>] [--stats]
 soma check  --input <file> [--template <file>] [--engine <file>]
-soma diagram --input <file|-> [--from mermaid|dot] [--template <file>] \
+soma diagram --input <file|-> [--from mermaid|dot|xmind] [--template <file>] \
             [--metrics <file>] [--out <path>]
+soma commands [--json] [--filter <text>]
+soma run    --input <file|-> [--from ...] [--template <file>] [--engine <file>] \
+            [--metrics <file>] [--font* …] [--hyphenation …] \
+            --cmd <id> [--params <json>]... [--out <path>] [--format <ext>]
+soma batch  --in <dir> --out <dir> [--format html|svg|json|pdf] [style options]
+soma serve  [--port <port>] [--control-token <hex> | --control-token-file <path>] \
+            [--automation-read-root <dir>] [--automation-write-root <dir>]
+soma mcp    [--automation-read-root <dir>] [--automation-write-root <dir>]
 soma --help
 soma --version
 ```
@@ -37,6 +45,12 @@ soma --version
 | `--font-bold`, `--font-math` | Optional bold/math faces. An explicit `--font-math` is trusted as given. Omitted, with a formula in the document, the CLI uses the bundled New Computer Modern Math (the embedded table's face), then probes installed faces; a candidate must match the table's advances (ADR-0077). If none matches, formula symbols use the body face and a warning is printed. |
 | `--font-sans`, `--font-sans-bold` | Optional sans family (`font-family: sans` / `hei` / `gothic`). Omitted: fall back to `--font` / `--font-bold`. |
 | `--font-mono`, `--font-mono-bold` | Optional monospaced family (`font-family: mono`). Omitted: fall back to the sans face, then the body face (ADR-0089). The metrics table must contain a `mono:` face for layout to use it; `tools/metrics-gen --face mono:normal:<file>` measures one. |
+| `--cmd`, `--params` | `run` only: a registry command id and its JSON parameters (repeated; `--params` applies to the preceding `--cmd`). See [`mcp.md`](mcp.md) for the registry. |
+| `--in`, `--out` | `batch` only: input directory of supported files and output directory. `--out` equal to `--in` or its alias is refused. |
+| `--json`, `--filter` | `commands` only: print the registry as JSON, or filter by id/label/summary. |
+| `--port` | `serve` only: listen on `127.0.0.1:<port>` with the auth-first handshake instead of stdio. |
+| `--control-token`, `--control-token-file` | `serve --port` token (mutually exclusive). Omitted: a random 64-hex token is printed to stderr. |
+| `--automation-read-root`, `--automation-write-root` | Directory authority for `serve`/`mcp` file paths. Omitted authority fails closed. Paths are relative with `/` or absolute beneath the root; traversal is rejected. |
 | `--version`, `-V` | Print the package version and exit. |
 | `--out`, `-o` | Output path; `-` or omitted writes to stdout. In directory batch mode this must be a directory; each input writes `<stem>.<format-extension>` and collisions are rejected before writing. |
 | `--stats` | Print `pages`, `blocks`, `lines`, and the canonical hash to stderr. For PDF, also print the resolved math face: `math: <path> (auto)`, `math: <path> (explicit)`, or `math: none`. |
@@ -52,10 +66,39 @@ See [`docs/fonts.md`](fonts.md) and [`docs/mixed-font.md`](mixed-font.md).
 `overflow pages`, `non-normal blocks`, `canonical hash`). It writes no output
 file.
 
-`diagram` compiles one Mermaid/DOT source without a document wrapper and
-prints TikZ to stdout (or `--out`). `--from` accepts `mermaid`, `mmd`,
-`flowchart`, `dot`, or `graphviz`; without it, `.mmd`/`.mermaid` and
-`.dot`/`.gv` pick the dialect. See [`docs/diagrams.md`](diagrams.md).
+`diagram` compiles one Mermaid/DOT/XMind source without a document wrapper
+and prints TikZ to stdout (or `--out`). `--from` accepts `mermaid`, `mmd`,
+`flowchart`, `dot`, `graphviz`, or `xmind`; without it, `.mmd`/`.mermaid`,
+`.dot`/`.gv` and `.xmind` pick the dialect. See [`docs/diagrams.md`](diagrams.md).
+
+## Automation
+
+```sh
+# The command registry.
+soma commands --json --filter doc.
+
+# Open one document, run commands in order, print each JSON result, save HTML.
+soma run --input note.md --cmd doc.check --cmd doc.render \
+  --params '{"format":"svg"}' --out note.html
+
+# Render every supported file in ./drafts to ./out (never the input folder).
+soma batch --in drafts --out out --format pdf --font book.ttf --metrics book.smt
+
+# Keep one session open and answer JSON lines on stdio.
+soma serve
+# Same, on loopback TCP with an auth-first handshake.
+soma serve --port 7090 --automation-read-root drafts --automation-write-root out
+
+# MCP over stdio for an agent client.
+soma mcp --automation-read-root drafts --automation-write-root out
+```
+
+`run` and `batch` print JSON results (`{"command": id, "result": …}`) and
+errors to stderr. `serve` and `mcp` apply the workspace policy: file paths
+from requests are confined to `--automation-read-root` and
+`--automation-write-root`, and omitting a root removes that authority. The
+full protocol, command registry, MCP tools/resources, budgets and auth rules
+are in [`mcp.md`](mcp.md).
 
 ## Input syntaxes
 
@@ -139,7 +182,8 @@ disables this discovery.
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | Usage, input, template, engine, layout, or write error |
+| `1` | Input, template, engine, layout, render, or write error |
+| `2` | Usage error: unknown command or flag, missing value, bad `--params` JSON |
 
 Messages go to stderr and include the path or the failing argument. The CLI
 never prints a partial document on error.
@@ -150,3 +194,10 @@ never prints a partial document on error.
 → renderer spans, canonical JSON schema, SVG output, a custom template changing
 the page width, `--out` file writing, `check`, and the three error paths
 (unknown extension, missing input, missing argument).
+
+`crates/soma-cli/tests/automation.rs` covers the automation surface through
+the real binary: the registry, exit codes, `run`, `batch`, `serve` over stdio
+with scoped roots and traversal refusal, and `mcp` (tool listing, strict
+arguments, scoped files, resources, malformed lines). Unit tests in
+`src/automation/` cover workspace path rules, parameter validation, budgets,
+bounded line reads and the TCP auth handshake.
