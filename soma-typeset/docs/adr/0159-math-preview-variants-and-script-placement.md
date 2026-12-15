@@ -2,6 +2,7 @@
 
 Status: Accepted — 2026-12-15
 Related: ADR-0075 (math variants), ADR-0076 (Typst alignment), ADR-0079 (New Computer Modern Math)
+Amended by: ADR-0160 (TeXbook script drops; the both-script gap rule)
 
 ## Context
 

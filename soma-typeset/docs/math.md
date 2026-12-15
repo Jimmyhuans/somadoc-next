@@ -267,7 +267,9 @@ parser now does it), and `\:` is a medium space.
 of the formula's base size, so `x^{y^{z^w}}` stops shrinking at
 scriptscript. The denominator of a fraction is cramped. Superscripts follow
 rule 18 (`\sup`/`\sub` shifts, `sup_drop`, `sub_drop`, `sub_sup_gap`,
-`sup_bottom_min`), a single italic glyph contributes its italic correction
+`sup_bottom_min`), with the TeXbook symbol-font drops 386‰/50‰ rather than
+the face's `MATH` drop suggestions, so side limits sit where LaTeX and KaTeX
+put them (ADR-0160). A single italic glyph contributes its italic correction
 before a script, and a scripted group ends with `\scriptspace`.
 
 ### Geometry from the font
@@ -278,7 +280,10 @@ and the vertical `MathVariants` of every reachable base glyph. Fractions use
 the font's numerator/denominator shifts with the gap minima, and the rule is
 centred on the axis; big operators use `displayOperatorMinHeight` and the limit
 gaps; fences are sized by the body's ink. A table without a math section keeps
-the TeX fallback constants in `MathStyle::default()`.
+the TeX fallback constants in `MathStyle::default()`. The script baseline
+drops (`sup_drop` 386‰, `sub_drop` 50‰) are the exception: they keep TeXbook's
+symbol-font values and are not replaced by `SuperscriptBaselineDropMax` /
+`SubscriptBaselineDropMin` (ADR-0160).
 
 A display operator, a radical and a fence do **not** enlarge a text-size glyph.
 They select the smallest design variant whose ink reaches the target (TeX's
@@ -326,13 +331,14 @@ is the fallback size for drawing `text`. `MathItem.glyph` is `Text` or
 where `glyph: 0` means the text glyph and `glyph: N > 0` means vertical variant
 `N - 1`.
 
-A display operator whose superscript and subscript are both present follows
-TeXbook rule 18(c): the superscript's bottom is raised to at least
-`SuperscriptBottomMaxWithSubscript` (4/5 of the x-height) above the baseline,
-moving the subscript down with it, and the superscript–subscript gap is opened
-to at least `SubSuperscriptGapMin` by moving both equally. This is what puts a
-display integral's upper limit beside the top of the tall glyph instead of at
-mid-height (ADR-0159).
+When a base carries both a superscript and a subscript, TeXbook rule 18(c)
+(and Typst's `compute_script_shifts`) acts only if their gap is below
+`SubSuperscriptGapMin`: the superscript's bottom is raised toward
+`SuperscriptBottomMaxWithSubscript` (4/5 of the x-height) by at most the deficit,
+and the remaining deficit is split equally between superscript and subscript.
+With the TeXbook drops this puts a display integral's upper limit 0.92 pt below
+the glyph's ink top and its lower limit 0.69 pt below the ink bottom at 12 pt,
+matching LaTeX/KaTeX within 0.02 pt (ADR-0160).
 
 ### Preview rendering of design variants
 

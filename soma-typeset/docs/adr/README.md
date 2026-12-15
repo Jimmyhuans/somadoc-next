@@ -177,6 +177,7 @@ only).
 | [0157](0157-two-space-hard-break-after-cjk.md) | A two-space hard break after a CJK character no longer slices one byte off the last character (the Studio wasm aborted and looked unresponsive); a panic hook now shows a visible banner | Accepted |
 | [0158](0158-cli-automation-mcp.md) | Standardized automation: CLI as a library with exit code 2 for usage errors, command registry, scoped workspace, JSON-lines control server, and an rmcp MCP server; no typesetting change | Accepted |
 | [0159](0159-math-preview-variants-and-script-placement.md) | The browser proof draws vertical math design variants through a PUA-mapped preview math font (display integral, delimiters, radicals match the PDF glyph); `text_scale_x` compresses big-operator and delimiter fallbacks; TeXbook rule 18(c) raises the superscript bottom with a subscript instead of pulling it down, so integral limits sit at the top and bottom of the glyph | Accepted |
+| [0160](0160-texbook-script-drops.md) | Script baseline drops use TeXbook's symbol-font constants (386‰/50‰) instead of the `MATH` table's `SuperscriptBaselineDropMax`/`SubscriptBaselineDropMin`, so side limits sit 0.02 pt from LaTeX/KaTeX; the both-script gap is opened only when below `SubSuperscriptGapMin`, raising the superscript up to `SuperscriptBottomMaxWithSubscript` and splitting the rest equally | Accepted |
 
 ## Rules
 

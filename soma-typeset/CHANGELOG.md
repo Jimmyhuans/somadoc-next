@@ -2,6 +2,19 @@
 
 ## Unreleased — 2026-12-12
 
+- Script baseline drops use the TeXbook symbol-font values 386‰/50‰
+  (`MathStyle::sup_drop`/`sub_drop`) instead of the face's `MATH`
+  `SuperscriptBaselineDropMax`/`SubscriptBaselineDropMin` (ADR-0160). A
+  display integral's upper limit moves from 1111‰ to 975‰ (11.700 pt at 12 pt)
+  and its lower limit from 1061‰ to 911‰ (10.932 pt), matching LaTeX/KaTeX
+  within 0.02 pt: the upper `∞` no longer rises above the integral's top hook
+  and the lower `-∞` no longer hangs below its bottom. Inline
+  `\sum_{i=1}^{n}` tucks its limits to 364‰/300‰. Rule 18(c) now opens the
+  both-script gap only when it is below `SubSuperscriptGapMin`, raising the
+  superscript bottom toward `SuperscriptBottomMaxWithSubscript` by at most the
+  deficit and splitting the rest equally, as Typst does. No `modelVersion`,
+  `rulesVersion` or corpus change.
+
 - The math preview now draws the same vertical design variants as the PDF
   (ADR-0159). The browser proof's SVG could not address unencoded OpenType
   MATH variants, so it drew the base glyph uniformly scaled — a display

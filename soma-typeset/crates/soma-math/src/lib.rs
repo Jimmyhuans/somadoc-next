@@ -193,7 +193,10 @@ fn italic_letter(character: char) -> Option<char> {
 ///
 /// The defaults are TeX's Latin Modern values, so a host without a `MATH`
 /// table still gets TeX geometry. [`Self::apply_params`] replaces them with
-/// the face's own constants when the metrics source has them.
+/// the face's own constants when the metrics source has them, except the
+/// script baseline drops `sup_drop`/`sub_drop`: those keep the TeXbook's
+/// symbol-font values (386‰/50‰) so side limits sit where LaTeX and KaTeX
+/// put them (ADR-0160).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MathStyle {
     pub size: Width,
@@ -289,8 +292,10 @@ impl MathStyle {
             true,
         );
         set(MathParam::SubShift, &mut self.sub_shift, true);
-        set(MathParam::SupDrop, &mut self.sup_drop, true);
-        set(MathParam::SubDrop, &mut self.sub_drop, true);
+        // `SupDrop`/`SubDrop` stay at the TeXbook symbol-font values chosen in
+        // `Default` (ADR-0160): the face's `SuperscriptBaselineDropMax` and
+        // `SubscriptBaselineDropMin` push side limits farther out than LaTeX
+        // and KaTeX do.
         set(MathParam::SubSupGap, &mut self.sub_sup_gap, true);
         set(MathParam::SupBottomMin, &mut self.sup_bottom_min, true);
         set(
@@ -374,8 +379,8 @@ impl Default for MathStyle {
             sup_shift: 363,
             sup_shift_cramped: 289,
             sub_shift: 247,
-            sup_drop: 250,
-            sub_drop: 200,
+            sup_drop: 386,
+            sub_drop: 50,
             sub_sup_gap: 160,
             sup_bottom_min: 108,
             sup_bottom_max_sub: 344,
@@ -3122,25 +3127,21 @@ impl Context<'_> {
             drop = drop.max(subscript_height - scale(size, self.style.sub_top_max));
         }
         if let (Some((_, _, sd)), Some((_, sh, _))) = (sup_box, sub_box) {
-            // TeXbook rule 18(c): with both scripts present, the bottom of the
-            // superscript is raised to at least `sup_bottom_max_sub` (4/5 of
-            // the x-height) above the baseline, moving the subscript down by
-            // the same amount so the pair stays balanced. Without this an
-            // integral's upper limit sits in the middle of the tall glyph.
-            let want_bottom = scale(size, self.style.sup_bottom_max_sub);
-            let psi = want_bottom + sd - lift;
-            if psi > 0 {
-                lift += psi;
-                drop += psi;
-            }
-            // The gap between the superscript's bottom and the subscript's top
-            // must be at least `sub_sup_gap`; open it equally on both sides.
+            // TeXbook rule 18(c) / OpenType MATH, as Typst implements it:
+            // only when the gap between the scripts is below `sub_sup_gap`
+            // is the pair moved. Raise the superscript's bottom up to at most
+            // `sup_bottom_max_sub`, then split the remaining gap deficit
+            // evenly between the superscript and the subscript.
             let wanted = scale(size, self.style.sub_sup_gap);
             let present = lift + drop - sd - sh;
             if present < wanted {
-                let deficit = wanted - present;
-                lift += (deficit + 1) / 2;
-                drop += deficit / 2;
+                let increase = wanted - present;
+                let cap = scale(size, self.style.sup_bottom_max_sub);
+                let sup_bottom = lift - sd;
+                let sup_only = (cap - sup_bottom).clamp(0, increase);
+                let rest = increase - sup_only;
+                lift += sup_only + (rest + 1) / 2;
+                drop += rest / 2;
             }
         }
         let mut end = x;

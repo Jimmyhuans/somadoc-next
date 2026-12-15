@@ -1412,17 +1412,25 @@ fn a_display_integral_uses_the_design_variant_and_its_limits_clear_the_glyph() {
         .iter()
         .find(|item| item.text == "∞" && item.y.0 > 0)
         .expect("lower limit");
-    // Rule 18: the upper limit's baseline sits `sup_drop` below the tall
-    // operator's ink top, not at 4/5 of the x-height.
+    // TeXbook rule 18 with the symbol-font drops: the upper limit's baseline
+    // sits 386‰ below the tall operator's ink top, and the lower limit's
+    // baseline 50‰ below its bottom. For the 1361/861 variant at 12 pt this is
+    // 11.70 pt above and 10.93 pt below the baseline, matching LaTeX and KaTeX
+    // (0.974 em / 0.912 em) within 0.02 pt (ADR-0160).
     let above = style.size.0 * 1361 / 1000;
+    let below = style.size.0 * 861 / 1000;
     let sup_drop = style.size.0 * i32::from(style.sup_drop) / 1000;
+    let sub_drop = style.size.0 * i32::from(style.sub_drop) / 1000;
+    assert_eq!(i32::from(style.sup_drop), 386);
+    assert_eq!(i32::from(style.sub_drop), 50);
     assert_eq!(-upper.y.0, above - sup_drop);
+    assert_eq!(lower.y.0, below + sub_drop);
     assert!(
         upper.y.0 < -(style.size.0 * i32::from(style.sup_bottom_max_sub) / 1000),
         "with a subscript present the upper limit is not pulled down"
     );
     assert!(
-        lower.y.0 >= style.size.0 * 861 / 1000,
+        lower.y.0 >= below,
         "the lower limit clears the operator's ink bottom"
     );
     assert!(
@@ -1432,7 +1440,7 @@ fn a_display_integral_uses_the_design_variant_and_its_limits_clear_the_glyph() {
 }
 
 #[test]
-fn a_superscript_with_a_subscript_is_raised_to_four_fifths_x_height() {
+fn a_script_pair_opens_only_a_gap_below_sub_superscript_gap_min() {
     let style = MathStyle::default();
     let result = layout("x_i^2", &style, &TestMetrics).expect("layout");
     let sup = result
@@ -1440,12 +1448,23 @@ fn a_superscript_with_a_subscript_is_raised_to_four_fifths_x_height() {
         .iter()
         .find(|item| item.text == "2")
         .expect("superscript");
-    let depth = TestMetrics.descent(sup.size).0;
-    let bottom = -sup.y.0 - depth;
+    let sub = result
+        .items
+        .iter()
+        .find(|item| item.text == "i")
+        .expect("subscript");
+    let sup_depth = TestMetrics.descent(sup.size).0;
+    let sub_height = TestMetrics.ascent(sub.size).0;
+    let gap = -sup.y.0 - sup_depth + sub.y.0 - sub_height;
+    let wanted = style.size.0 * i32::from(style.sub_sup_gap) / 1000;
+    let cap = style.size.0 * i32::from(style.sup_bottom_max_sub) / 1000;
     assert_eq!(
-        bottom,
-        style.size.0 * i32::from(style.sup_bottom_max_sub) / 1000,
-        "TeXbook rule 18(c): the superscript bottom is 4/5 x-height above the baseline"
+        gap, wanted,
+        "the gap is opened to exactly SubSuperscriptGapMin"
+    );
+    assert!(
+        -sup.y.0 - sup_depth >= cap,
+        "the superscript bottom is raised to at least SuperscriptBottomMaxWithSubscript"
     );
 }
 
