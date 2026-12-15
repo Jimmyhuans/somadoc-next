@@ -122,12 +122,12 @@ footer{margin-top:5rem;border-top:1.5px solid var(--rule-strong);padding-top:.8r
   本图集不是发布说明，而是<strong>当期状态的可追溯切片</strong>：每个数字都有出处，
   每个优势都带边界，每个未完成项都显式登记。</p>
   <dl class="meta">
-    <div><dt>构建</dt><dd><code>main@cb5e18c</code> · 数学预览变体 · 积分上下限规则 18(c)</dd></div>
-    <div><dt>日期</dt><dd>2026-12-15</dd></div>
-    <div><dt>规模</dt><dd>29 个 crate · 108,817 行 Rust · 158 份 ADR · 1,142 个测试</dd></div>
+    <div><dt>构建</dt><dd><code>main@510004c</code> · 数学预览变体 · TeXbook 上下标基线</dd></div>
+    <div><dt>日期</dt><dd>2026-12-16</dd></div>
+    <div><dt>规模</dt><dd>29 个 crate · 108,837 行 Rust · 159 份 ADR · 1,142 个测试</dd></div>
     <div><dt>环境</dt><dd>Linux x86_64 · Rust 1.100 · <code>wasm32-wasip1</code> · <code>wasm32-unknown-unknown</code> · A4 / 10pt 基准</dd></div>
     <div><dt>字体</dt><dd>默认模板 IBM Plex Sans SC 正文/标题 · Noto Sans Mono 代码 · 数学 New Computer Modern Math · 浏览器校样/PDF 用 GB2312 一、二级子集（7,199 字）</dd></div>
-    <div><dt>数据源</dt><dd><code>docs/*.md</code> · <code>docs/adr/0001–0159</code> · <code>scripts/gates.sh</code> · <code>scripts/studio.sh</code> · <code>scripts/local-assets.sh</code> · <code>corpus/zh</code> · <code>docs/competitive/benchmark-zh</code></dd></div>
+    <div><dt>数据源</dt><dd><code>docs/*.md</code> · <code>docs/adr/0001–0160</code> · <code>scripts/gates.sh</code> · <code>scripts/studio.sh</code> · <code>scripts/local-assets.sh</code> · <code>corpus/zh</code> · <code>docs/competitive/benchmark-zh</code></dd></div>
   </dl>
 </header>
 
@@ -169,11 +169,22 @@ stdio 或 127.0.0.1 TCP 首帧认证）与 <code>soma mcp</code>（<code>rmcp</c
 并同步下移下标，积分上限回到字形顶部。见 ADR-0159、<code>docs/math.md</code>。</p>
 </div>
 
+<div class="callout">
+<p><b>2026-12-16 增补：上下标按 TeXbook 符号字体参数。</b>上下标基线改用 TeXbook 的
+<code>sup_drop</code> 386‰ / <code>sub_drop</code> 50‰（不再取 <code>MATH</code> 表的
+<code>SuperscriptBaselineDropMax</code>/<code>SubscriptBaselineDropMin</code>）：显示积分号上限
+从 1111‰ 收到 975‰（12 pt 下 11.700 pt），下限从 1061‰ 收到 911‰（10.932 pt），
+与 LaTeX/KaTeX 的 0.974 em / 0.912 em 相差 0.02 pt；上限不再冒出积分号顶端，下限不再吊在底端之外。
+上下标同时存在时仅在间距小于 <code>SubSuperscriptGapMin</code> 时打开：先把上标底部抬到至多
+<code>SuperscriptBottomMaxWithSubscript</code>，再把剩余差额均分（Typst 同规则）。
+见 ADR-0160、<code>docs/math.md</code>。</p>
+</div>
+
 <div class="counters">
   <div class="counter"><b>1,142</b><span>测试 / 0 失败</span></div>
   <div class="counter"><b>12 + S</b><span>门禁检查 / 全绿</span></div>
   <div class="counter"><b>152</b><span>ADR / 冻结架构</span></div>
-  <div class="counter"><b>29</b><span>crate / 108,817 行</span></div>
+  <div class="counter"><b>29</b><span>crate / 108,837 行</span></div>
 </div>
 
 <table>
@@ -328,7 +339,7 @@ stdio 或 127.0.0.1 TCP 首帧认证）与 <code>soma mcp</code>（<code>rmcp</c
     <tr><td>盒树 / 行内 K-P</td><td>原子 + 边界；行边裁剪；强制断行；缩放/升部/降部；两端对齐不超过声明 stretch 预算（欠宽留行尾）；<code>soma.pages/11</code></td><td>内核冻结（ADR-0007）；只允许默认 0 的扩展</td></tr>
     <tr><td>分页 / 脚注</td><td>逐行垂直 K-P；表格续排带（续表 + 外框线）；代码块行号/框线与超高代码块分页；脚注迭代；widow/orphan；章节起始母版</td><td><code>soma-layout</code>；D92 已关闭：body 参照取文档行高，零值兜底按版心容量/40，不取页首项</td></tr>
     <tr><td>中文规则</td><td>标点类、禁则、挤压、悬挂、行边裁剪、连字符、注音、句读</td><td><code>soma-rules</code>；规则表带 <code>ruleId</code> 与来源；未核实规则只能软约束</td></tr>
-    <tr><td>数学</td><td>TeX 8 类 + 8×8 间距；分数/根式/上下标/大算符/定界符/重音；行内 Rel/Bin 断行；浏览器校样用 PUA 预览字体绘制显示变体</td><td>ADR-0070、ADR-0159；<code>soma.metrics/7</code>；D97/D98 留装配件/横向变体与重音 kern</td></tr>
+    <tr><td>数学</td><td>TeX 8 类 + 8×8 间距；分数/根式/上下标/大算符/定界符/重音；行内 Rel/Bin 断行；浏览器校样用 PUA 预览字体绘制显示变体；上下标基线用 TeXbook 386‰/50‰，与 LaTeX/KaTeX 相差 0.02 pt</td><td>ADR-0070、ADR-0159、ADR-0160；<code>soma.metrics/7</code>；D97/D98 留装配件/横向变体与重音 kern</td></tr>
     <tr><td>字体 / 度量</td><td>字体指纹、度量表生成、逐字选面、救援面、CFF/TTF</td><td><code>tools/metrics-gen</code>；<code>soma.metrics/7</code>；CFF 无字形纵向墨迹</td></tr>
     <tr><td>长文档</td><td>目录/图目录/表目录、拼音索引（子条目、see/see also、页码区间）、PDF 书签、前置页页码</td><td><code>examples/book</code> 11–14 页成品；索引按 Unicode 码位或拼音</td></tr>
     <tr><td>渲染后端</td><td>PDF（TrueType/CFF 子集、CFF 子程序扁平化、标签树、链接、图片、Bookmarks、PageLabels）、HTML、SVG、JSON</td><td><code>soma-render-*</code>；PDF 不依赖 <code>soma-metrics</code>；CFF 见 ADR-0133</td></tr>
@@ -613,7 +624,7 @@ D91 已关闭（ADR-0072 候选窗口），<code>bench --check</code> PASS。</f
 <h2><span class="num">§5</span>工程方法 · 为什么这些数字可信</h2>
 
 <h3>5.1 ADR 先于代码</h3>
-<p>158 份 ADR 不是事后文档，而是决策记录：每个非平凡选择都先写「Context / Decision /
+<p>159 份 ADR 不是事后文档，而是决策记录：每个非平凡选择都先写「Context / Decision /
 Consequences / Alternatives」，再动代码。冻结后的架构只允许由新 ADR 扩展，
 所以「为什么现在不这样做」与「以后怎么做」都能查到。</p>
 
@@ -854,7 +865,7 @@ cargo test --workspace         # 1,142 passed / 1 ignored
 
 <h3>9.4 参考</h3>
 <ul>
-  <li>架构与 ADR：<code>docs/architecture-v2.md</code>、<code>docs/adr/0001–0159</code></li>
+  <li>架构与 ADR：<code>docs/architecture-v2.md</code>、<code>docs/adr/0001–0160</code></li>
   <li>Studio / 浏览器：<code>docs/adr/0118-browser-local-studio.md</code>、<code>0119-gb2312-subsets-and-single-md.md</code>、<code>0120-content-hashed-assets.md</code>、<code>docs/studio.md</code></li>
   <li>K-P 模型：<code>docs/kp-model.md</code>、<code>docs/kp-closure.md</code></li>
   <li>数学：<code>docs/math.md</code>、<code>docs/adr/0070-math-v2.md</code></li>
@@ -896,7 +907,7 @@ Axum 的 <code>soma-studio</code> 只保留文件读写、字体服务和可选�
 
 <h3>10.2 验证与数字</h3>
 <ul>
-  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,142 passed / 1 ignored</b>；共 158 份 ADR、29 个 crate、108,817 行 Rust（含 2026-12-15 的 32 个自动化测试与 4 个数学预览测试）。</li>
+  <li><b>测试：</b><code>cargo test --workspace</code> → <b>1,142 passed / 1 ignored</b>；共 159 份 ADR、29 个 crate、108,837 行 Rust（含 2026-12-15 的 32 个自动化测试与 4 个数学预览测试）。</li>
   <li><b>浏览器门禁：</b>公网 <code>?selftest=1</code> → S1–S10 + S12–S21 全过；S12 为本地 PDF 120 KB / 50 ms，S13 为浏览器 File 打开 HTML 并重建，S14 为源文诊断面板 + 波浪线 + 点击定位，S15–S17 为模板预设/保存与宋体 PDF，S18 为 AI 风格数学，S19 为引用块硬换行与引用内表格，S20 为跨页表格续表，S21 为长代码框分页、行号与续页标记。</li>
   <li><b>静态门禁：</b><code>scripts/static.sh</code> → 无 Axum 的文件服务器上 S1/S3–S10/S12–S21 全过；会话 0 次 <code>/api</code>；<code>/api/health</code> 为 404。</li>
   <li><b>服务端门禁：</b><code>scripts/studio.sh</code> → S1–S11 全过；S2/S11 在本地模式按设计跳过。</li>
@@ -944,7 +955,7 @@ Axum 的 <code>soma-studio</code> 只保留文件读写、字体服务和可选�
   <li><b>开发服务端保留：</b>loopback 上 <code>soma-studio</code> 仍提供文件树与 native 校验；<code>--host</code> 暴露的写 API 不得上公网。</li>
 </ul>
 
-<p class="mono" style="font-size:.78rem;color:var(--muted)">ADR-0121 · scripts/static.sh · 1,142 tests · 158 ADR</p>
+<p class="mono" style="font-size:.78rem;color:var(--muted)">ADR-0121 · scripts/static.sh · 1,142 tests · 159 ADR</p>
 </section>
 
 <section id="s12">
@@ -974,13 +985,13 @@ Axum 的 <code>soma-studio</code> 只保留文件读写、字体服务和可选�
   <li><b>性能：</b>诊断在每次输入后即时运行；镜像只在有 span 时挂载，并限制在 48 条以内。</li>
 </ul>
 
-<p class="mono" style="font-size:.78rem;color:var(--muted)">ADR-0122 · diagnostics.rs · S14 · 1,142 tests · 158 ADR</p>
+<p class="mono" style="font-size:.78rem;color:var(--muted)">ADR-0122 · diagnostics.rs · S14 · 1,142 tests · 159 ADR</p>
 </section>
 
 <footer>
   <span>SOMA ATLAS · v1.9 · 2026-12-12</span>
   <span>构建 main · 静态包 + 源文诊断</span>
-  <span>1,142 tests · 158 ADRs · 29 crates</span>
+  <span>1,142 tests · 159 ADRs · 29 crates</span>
   <span>纯静态公网 · 源文波浪线诊断 · GB2312 子集</span>
   <span>本图集只描述当期状态；未排期项以 <code>docs/debt.md</code> 为准</span>
 </footer>
