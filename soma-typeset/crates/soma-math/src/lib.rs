@@ -490,7 +490,41 @@ impl MathItem {
     pub fn uses_text_face(&self) -> bool {
         self.face == MathFace::Text
     }
+
+    /// The Private Use Area code point the preview math font maps to this
+    /// item's design variant, when the item selects one and is not stretched.
+    ///
+    /// A browser cannot address an unencoded OpenType MATH variant glyph by
+    /// character, so `scripts/local-assets.sh` writes a preview copy of the
+    /// math font whose cmap maps each variant of each base character to
+    /// `0xE000 + slot * PREVIEW_VARIANT_STRIDE + index`, where `slot` is this
+    /// hash of the base code point. The SVG proof draws that character at the
+    /// design size, so it shows the same glyph as the PDF instead of a scaled
+    /// base glyph. Must match the script.
+    pub fn preview_variant_char(&self) -> Option<char> {
+        let index = self.variant()?;
+        if self.stretch != 1000 || index >= PREVIEW_VARIANT_STRIDE as u16 {
+            return None;
+        }
+        let mut chars = self.text.chars();
+        let base = chars.next()?;
+        if chars.next().is_some() {
+            return None;
+        }
+        let slot = (base as u32).wrapping_mul(PREVIEW_VARIANT_MULTIPLIER) >> 23;
+        char::from_u32(0xE000 + slot * PREVIEW_VARIANT_STRIDE + index as u32)
+    }
 }
+
+/// Horizontal stride between consecutive design variants in the preview math
+/// font's Private Use Area (`scripts/local-assets.sh`).
+pub const PREVIEW_VARIANT_STRIDE: u32 = 12;
+
+/// Multiplier of the hash that assigns each variant base character a preview
+/// font slot (`slot = (codepoint * MULTIPLIER mod 2^32) >> 23`). Chosen so the
+/// 144 encoded bases of New Computer Modern Math map to distinct slots. Must
+/// match `scripts/local-assets.sh`.
+pub const PREVIEW_VARIANT_MULTIPLIER: u32 = 1_946_948_887;
 
 /// Which face draws a [`MathItem`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2593,7 +2627,7 @@ impl Context<'_> {
                 y: Width(op_y),
                 text_y: Width(op_y),
                 size: text_size,
-                text_scale_x: 1000,
+                text_scale_x: self.fallback_scale_x(text, size, advance, text_size, glyph),
                 design,
                 glyph,
                 stretch: 1000,
@@ -2625,7 +2659,7 @@ impl Context<'_> {
                 y: Width(op_y),
                 text_y: Width(op_y),
                 size: text_size,
-                text_scale_x: 1000,
+                text_scale_x: self.fallback_scale_x(text, size, advance, text_size, glyph),
                 design,
                 glyph,
                 stretch: 1000,
@@ -3027,6 +3061,25 @@ impl Context<'_> {
         self.cursor = left + width;
     }
 
+    /// Horizontal scale (permille) that compresses a scaled base glyph to a
+    /// design variant's advance, so a text renderer (HTML/SVG) occupies the
+    /// same width as the PDF's variant glyph.
+    fn fallback_scale_x(
+        &self,
+        text: &str,
+        size: Width,
+        advance: i32,
+        fallback: Width,
+        glyph: MathGlyph,
+    ) -> u16 {
+        if matches!(glyph, MathGlyph::Text) || size.0 <= 0 {
+            return 1000;
+        }
+        let base_advance = self.metrics.advance(text, size).0.max(1) as i64;
+        let fallback_advance = (base_advance * fallback.0 as i64 / size.0 as i64).max(1);
+        ((advance as i64 * 1000 + fallback_advance / 2) / fallback_advance).clamp(100, 4000) as u16
+    }
+
     /// A base with its scripts to the right. Returns the cursor after them.
     #[allow(clippy::too_many_arguments)]
     fn side_scripts(
@@ -3069,18 +3122,25 @@ impl Context<'_> {
             drop = drop.max(subscript_height - scale(size, self.style.sub_top_max));
         }
         if let (Some((_, _, sd)), Some((_, sh, _))) = (sup_box, sub_box) {
-            // With a subscript present the superscript may not float higher
-            // than `sup_bottom_max_sub` above the baseline, as long as the
-            // minimum gap still holds afterwards.
-            let cap = scale(size, self.style.sup_bottom_max_sub) + sd;
-            let floor = sd + scale(size, self.style.sup_bottom_min);
-            if cap < lift && cap >= floor {
-                lift = cap;
+            // TeXbook rule 18(c): with both scripts present, the bottom of the
+            // superscript is raised to at least `sup_bottom_max_sub` (4/5 of
+            // the x-height) above the baseline, moving the subscript down by
+            // the same amount so the pair stays balanced. Without this an
+            // integral's upper limit sits in the middle of the tall glyph.
+            let want_bottom = scale(size, self.style.sup_bottom_max_sub);
+            let psi = want_bottom + sd - lift;
+            if psi > 0 {
+                lift += psi;
+                drop += psi;
             }
+            // The gap between the superscript's bottom and the subscript's top
+            // must be at least `sub_sup_gap`; open it equally on both sides.
             let wanted = scale(size, self.style.sub_sup_gap);
             let present = lift + drop - sd - sh;
             if present < wanted {
-                lift += wanted - present;
+                let deficit = wanted - present;
+                lift += (deficit + 1) / 2;
+                drop += deficit / 2;
             }
         }
         let mut end = x;
@@ -3340,7 +3400,7 @@ impl Context<'_> {
             y: Width(baseline + off),
             text_y: Width(baseline + off),
             size: fallback,
-            text_scale_x: 1000,
+            text_scale_x: self.fallback_scale_x(text, size, advance, fallback, glyph),
             design: design_size,
             glyph,
             stretch: 1000,

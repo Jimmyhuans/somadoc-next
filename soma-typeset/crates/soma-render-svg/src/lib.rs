@@ -15,7 +15,7 @@
 extern crate alloc;
 
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use soma_core::{StyleId, Width};
@@ -35,6 +35,16 @@ const PX_PER_EM: i64 = 16;
 /// keep their placeholder box.
 pub fn render(layout: &PagedLayout, styles: &StyleTable, text: &dyn TextSource) -> String {
     render_with(layout, styles, text, &NoImages)
+}
+
+/// Render options for the SVG proof.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SvgOptions {
+    /// Draw vertical design variants through the preview math font's Private
+    /// Use Area mapping (`MathItem::preview_variant_char`), so the proof shows
+    /// the same variant glyphs the PDF embeds. Off by default: a standalone
+    /// SVG has no such font and a PUA character would be a missing glyph.
+    pub preview_math_variants: bool,
 }
 
 /// One page rendered as an embeddable SVG.
@@ -62,7 +72,23 @@ pub fn render_fragments_with(
     text: &dyn TextSource,
     assets: &dyn ImageSource,
 ) -> Vec<SvgPage> {
-    let sources = Sources { text, assets };
+    render_fragments_with_options(layout, styles, text, assets, SvgOptions::default())
+}
+
+/// Render every page as its own embeddable `<svg>` element with explicit
+/// render options (see [`SvgOptions`]).
+pub fn render_fragments_with_options(
+    layout: &PagedLayout,
+    styles: &StyleTable,
+    text: &dyn TextSource,
+    assets: &dyn ImageSource,
+    options: SvgOptions,
+) -> Vec<SvgPage> {
+    let sources = Sources {
+        text,
+        assets,
+        options,
+    };
     layout
         .pages
         .iter()
@@ -81,7 +107,22 @@ pub fn render_with(
     text: &dyn TextSource,
     assets: &dyn ImageSource,
 ) -> String {
-    let sources = Sources { text, assets };
+    render_with_options(layout, styles, text, assets, SvgOptions::default())
+}
+
+/// Render with an image source and explicit render options.
+pub fn render_with_options(
+    layout: &PagedLayout,
+    styles: &StyleTable,
+    text: &dyn TextSource,
+    assets: &dyn ImageSource,
+    options: SvgOptions,
+) -> String {
+    let sources = Sources {
+        text,
+        assets,
+        options,
+    };
     let mut out = String::new();
     for page in &layout.pages {
         out.push_str(&render_page(layout, styles, &sources, page, false));
@@ -164,6 +205,7 @@ fn render_page(
 struct Sources<'a> {
     text: &'a dyn TextSource,
     assets: &'a dyn ImageSource,
+    options: SvgOptions,
 }
 
 fn render_block(
@@ -304,7 +346,15 @@ fn render_block_body(
             return;
         }
         BoxKind::Math if block.math.is_some() => {
-            render_math(out, layout, style, page, block, extra_y);
+            render_math(
+                out,
+                layout,
+                style,
+                page,
+                block,
+                extra_y,
+                sources.options.preview_math_variants,
+            );
             return;
         }
         _ => {}
@@ -344,6 +394,7 @@ fn render_block_body(
                     left,
                     baseline,
                     &inline.math,
+                    sources.options.preview_math_variants,
                 );
                 continue;
             }
@@ -497,6 +548,7 @@ fn render_math(
     page: u32,
     block: &PlacedBlock,
     extra_y: i32,
+    preview_math_variants: bool,
 ) {
     let Some(math) = block.math.as_ref() else {
         return;
@@ -511,6 +563,7 @@ fn render_math(
         left,
         baseline,
         math,
+        preview_math_variants,
     );
 }
 
@@ -586,6 +639,7 @@ fn paint_tikz_paths(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_math(
     out: &mut String,
     page: u32,
@@ -594,6 +648,7 @@ fn paint_math(
     left: i32,
     baseline: i32,
     math: &MathBox,
+    preview_math_variants: bool,
 ) {
     paint_tikz_paths(out, page, node, left, baseline, math);
     for item in &math.items {
@@ -601,6 +656,22 @@ fn paint_math(
             Some(value) => color(Some(value)),
             None => paint.clone(),
         };
+        if preview_math_variants {
+            if let Some(preview) = item.preview_variant_char() {
+                // The preview font maps this code point to the same design
+                // variant glyph the PDF embeds; draw it at the design size,
+                // with the variant's own advance (no fallback scaling).
+                out.push_str(&format!(
+                    "<text data-page=\"{page}\" data-node=\"{node}\" data-math=\"{}\" x=\"{}\" y=\"{}\" font-size=\"{}\" fill=\"{fill}\">{}</text>\n",
+                    escape(&item.text),
+                    units(Width(left + item.x.0)),
+                    units(Width(baseline + item.y.0)),
+                    units(item.design),
+                    escape(&preview.to_string())
+                ));
+                continue;
+            }
+        }
         let scale = if item.stretch != 1000 {
             Some(ratio(item.stretch))
         } else if item.text_scale_x != 1000 {

@@ -176,6 +176,7 @@ only).
 | [0156](0156-table-cell-leading-and-rhythm.md) | Table cells centre their line-box leading, and Plex drops the 0.15 em cell pad; rows meet at 14.5 pt with booktabs' 0.5 pt light rule, so the rule-to-ink rhythm matches the LaTeX reference | Accepted |
 | [0157](0157-two-space-hard-break-after-cjk.md) | A two-space hard break after a CJK character no longer slices one byte off the last character (the Studio wasm aborted and looked unresponsive); a panic hook now shows a visible banner | Accepted |
 | [0158](0158-cli-automation-mcp.md) | Standardized automation: CLI as a library with exit code 2 for usage errors, command registry, scoped workspace, JSON-lines control server, and an rmcp MCP server; no typesetting change | Accepted |
+| [0159](0159-math-preview-variants-and-script-placement.md) | The browser proof draws vertical math design variants through a PUA-mapped preview math font (display integral, delimiters, radicals match the PDF glyph); `text_scale_x` compresses big-operator and delimiter fallbacks; TeXbook rule 18(c) raises the superscript bottom with a subscript instead of pulling it down, so integral limits sit at the top and bottom of the glyph | Accepted |
 
 ## Rules
 

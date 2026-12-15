@@ -74,7 +74,16 @@ pub async fn build(
             hyphenation,
         },
     )?;
-    let svg_fragments = build.svg_fragments(&images);
+    // Browser-local mode serves the preview math font (see local-assets.sh),
+    // which maps each vertical design variant to a PUA code point; draw the
+    // same variant glyphs the PDF embeds. Server mode has no such font, so it
+    // keeps the scaled-glyph fallback.
+    let svg_fragments = build.svg_fragments_with_options(
+        &images,
+        soma_render_svg::SvgOptions {
+            preview_math_variants: local,
+        },
+    );
     let docir =
         serde_json::from_str(&build.document.canonical_json()).unwrap_or(serde_json::Value::Null);
     let elapsed_ms = (js_sys::Date::now() - started).max(0.0) as u64;

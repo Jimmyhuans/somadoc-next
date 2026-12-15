@@ -111,7 +111,7 @@ curl -sf "http://127.0.0.1:$PORT/" >/dev/null || {
 }
 
 echo "== static gate: assets =="
-for path in index.html welcome.md fonts/v2/IBMPlexSansSC_Regular.ttf; do
+for path in index.html welcome.md fonts/v2/IBMPlexSansSC_Regular.ttf fonts/v2/NewCMMath-Preview.otf; do
     curl -sf "http://127.0.0.1:$PORT/$path" >/dev/null || fail "missing $path"
 done
 curl -sI "http://127.0.0.1:$PORT/" | grep -qi 'content-security-policy:' \

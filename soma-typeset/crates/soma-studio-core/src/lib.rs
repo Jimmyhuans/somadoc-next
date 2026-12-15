@@ -262,12 +262,25 @@ impl Build {
     /// SVG proof pages: one `<svg class="page">` per page, scaled by the
     /// caller's page slot. Images are inlined data URIs.
     pub fn svg_fragments(&self, images: &ImageBytes) -> Vec<SvgPage> {
+        self.svg_fragments_with_options(images, soma_render_svg::SvgOptions::default())
+    }
+
+    /// SVG proof pages with explicit render options. The browser-local proof
+    /// enables `preview_math_variants` so vertical math design variants (the
+    /// display integral, delimiters, radicals) draw through the preview math
+    /// font's variant mapping instead of a scaled base glyph.
+    pub fn svg_fragments_with_options(
+        &self,
+        images: &ImageBytes,
+        options: soma_render_svg::SvgOptions,
+    ) -> Vec<SvgPage> {
         let source = MapImages::new(images);
-        soma_render_svg::render_fragments_with(
+        soma_render_svg::render_fragments_with_options(
             &self.pages,
             self.styled.table(),
             &self.pages.text,
             &source,
+            options,
         )
     }
 

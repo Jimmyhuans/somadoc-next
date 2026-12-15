@@ -326,6 +326,30 @@ is the fallback size for drawing `text`. `MathItem.glyph` is `Text` or
 where `glyph: 0` means the text glyph and `glyph: N > 0` means vertical variant
 `N - 1`.
 
+A display operator whose superscript and subscript are both present follows
+TeXbook rule 18(c): the superscript's bottom is raised to at least
+`SuperscriptBottomMaxWithSubscript` (4/5 of the x-height) above the baseline,
+moving the subscript down with it, and the superscript–subscript gap is opened
+to at least `SubSuperscriptGapMin` by moving both equally. This is what puts a
+display integral's upper limit beside the top of the tall glyph instead of at
+mid-height (ADR-0159).
+
+### Preview rendering of design variants
+
+OpenType MATH vertical variants are unencoded glyphs, so a browser `<text>`
+cannot address them by character. The HTML/SVG proof compresses the scaled base
+glyph to the variant's advance (`text_scale_x`), which keeps the box right but
+not the shape of a display integral, delimiter or radical. The
+browser-local Studio therefore serves `NewCMMath-Preview.otf`: the same outlines
+with Private Use Area cmap entries for every variant of every base character
+(`0xE000 + slot * 12 + index`, `slot = (codepoint * 1946948887 mod 2^32) >> 23`;
+`scripts/local-assets.sh` writes it). `soma-render-svg`'s
+`SvgOptions { preview_math_variants: true }` emits those code points at
+`MathItem.design` size, so the proof shows the same glyph as the PDF, which
+resolves the variant from the MATH table in `NewCMMath-Regular.otf`. The option
+is off by default for standalone SVG output; server mode without the preview
+face keeps the scaled fallback.
+
 ### Inline breaking
 
 An inline formula wider than half the measure is split at the boundaries

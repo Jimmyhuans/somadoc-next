@@ -5,8 +5,8 @@ use soma_doc::block::MathBlock;
 use soma_doc::meta::DocumentMeta;
 use soma_doc::node::NodeMeta;
 use soma_doc::{Block, Document};
-use soma_layout::layout;
-use soma_render_svg::render;
+use soma_layout::{layout, NoImages, StyledMetrics};
+use soma_render_svg::{render, render_with_options, SvgOptions};
 use soma_template::{parse_template, resolve};
 
 const TEMPLATE: &str = r#"
@@ -108,4 +108,54 @@ fn a_broken_formula_renders_its_text_placeholder() {
 
 fn em(value: i32) -> String {
     soma_render_svg::units(soma_core::Width(value))
+}
+
+#[test]
+fn the_preview_option_draws_design_variants_through_the_pua_font() {
+    let mut document = Document::new(DocumentMeta::new());
+    document.push_block(Block::MathBlock(MathBlock::new(
+        NodeMeta::synthesized(),
+        r"\int_{-\infty}^{\infty} e^{-x^2}\,dx",
+    )));
+    document.renumber();
+    let styled = resolve(&document, &parse_template(TEMPLATE).expect("template")).expect("styles");
+    let table = soma_metrics::MetricsTable::embedded();
+    let metrics = StyledMetrics::new(&table, &styled);
+    let layout = layout(&document, &styled, &metrics, &BreakConfig::default()).expect("layout");
+    let math = layout.pages[0].blocks[0].math.as_ref().expect("math box");
+    let integral = math
+        .items
+        .iter()
+        .find(|item| item.text == "∫")
+        .expect("operator");
+    assert_eq!(integral.variant(), Some(1), "display integral variant");
+
+    let fallback = render(&layout, &Default::default(), &layout.text);
+    assert!(fallback.contains("data-math=\"∫\""), "{fallback}");
+    assert!(
+        !fallback.contains('\u{E24D}'),
+        "the default output keeps the base glyph"
+    );
+    assert!(
+        fallback.contains("scale("),
+        "the fallback is compressed to the variant advance"
+    );
+
+    let preview = render_with_options(
+        &layout,
+        &Default::default(),
+        &layout.text,
+        &NoImages,
+        SvgOptions {
+            preview_math_variants: true,
+        },
+    );
+    assert!(
+        preview.contains('\u{E24D}'),
+        "the preview font maps the variant to a PUA code point: {preview}"
+    );
+    assert!(
+        preview.contains(&format!("font-size=\"{}\"", integral.design.0)),
+        "the variant glyph draws at the design size"
+    );
 }

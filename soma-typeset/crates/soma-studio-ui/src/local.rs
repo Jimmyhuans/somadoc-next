@@ -86,6 +86,12 @@ const SERIF_BOLD: &str = "/fonts/v2/SourceHanSerifCN_Bold.otf";
 const MONO_REGULAR: &str = "/fonts/v2/NotoSansMono-Regular.ttf";
 const MONO_BOLD: &str = "/fonts/v2/NotoSansMono-Bold.ttf";
 const MATH: &str = "/fonts/v2/NewCMMath-Regular.otf";
+/// The proof's copy of the math face: same outlines, plus Private Use Area
+/// cmap entries for every vertical design variant (`scripts/local-assets.sh`).
+/// The browser proof cannot address unencoded MATH variants any other way; the
+/// PDF export still fetches `MATH` and resolves the variants from the MATH
+/// table itself.
+const MATH_PREVIEW: &str = "/fonts/v2/NewCMMath-Preview.otf";
 
 const BASE_FONTS: &[(&str, &str)] = &[
     ("plex", PLEX_REGULAR),
@@ -164,7 +170,7 @@ pub fn project() -> ProjectPayload {
 fn fonts() -> Vec<FontInfo> {
     vec![
         font("fallback", "IBM Plex Sans SC", PLEX_REGULAR, "normal"),
-        font("math", "NewComputerModernMath", MATH, "normal"),
+        font("math", "NewComputerModernMath", MATH_PREVIEW, "normal"),
         font("mono", "Noto Sans Mono", MONO_REGULAR, "normal"),
         font("mono-bold", "Noto Sans Mono", MONO_BOLD, "bold"),
         font("sans", "IBM Plex Sans SC", PLEX_REGULAR, "normal"),

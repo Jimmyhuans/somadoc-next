@@ -98,6 +98,56 @@ LATIN='U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AC,U+2116,U+2122,U+22
 # shellcheck disable=SC2086
 "$PYFTSUBSET" "$MONO_BOLD" --unicodes="$LATIN" $SUBSET --output-file="$DIST/fonts/v2/NotoSansMono-Bold.ttf"
 cp "$MATH" "$DIST/fonts/v2/NewCMMath-Regular.otf"
+# The browser proof renders math through this copy of the math face: the same
+# outlines plus Private Use Area cmap entries for every vertical design
+# variant, so a display integral, delimiter or radical draws its actual
+# variant glyph instead of a scaled base glyph. The PDF still fetches
+# NewCMMath-Regular.otf and resolves variants from the MATH table. The hash
+# and stride must match soma_math::PREVIEW_VARIANT_MULTIPLIER and
+# PREVIEW_VARIANT_STRIDE (crates/soma-math/src/lib.rs).
+PYFT_PYTHON="$(dirname "$PYFTSUBSET")/python"
+[ -x "$PYFT_PYTHON" ] || PYFT_PYTHON=python3
+"$PYFT_PYTHON" - "$MATH" "$DIST/fonts/v2/NewCMMath-Preview.otf" <<'PY'
+import sys
+
+from fontTools.ttLib import TTFont
+
+src, dst = sys.argv[1], sys.argv[2]
+font = TTFont(src)
+math = font["MATH"].table
+cmap = font.getBestCmap()
+reverse = {}
+for codepoint, name in cmap.items():
+    reverse.setdefault(name, codepoint)
+coverage = math.MathVariants.VertGlyphCoverage.glyphs
+constructions = math.MathVariants.VertGlyphConstruction
+stride = 12
+multiplier = 1946948887
+added = {}
+for name, construction in zip(coverage, constructions):
+    codepoint = reverse.get(name)
+    if codepoint is None:
+        continue
+    slot = ((codepoint * multiplier) & 0xFFFFFFFF) >> 23
+    records = construction.MathGlyphVariantRecord
+    if len(records) > stride:
+        raise SystemExit(f"{name}: {len(records)} variants exceed stride {stride}")
+    for index, record in enumerate(records):
+        glyph = record.VariantGlyph
+        if isinstance(glyph, int):
+            glyph = font.getGlyphOrder()[glyph]
+        pua = 0xE000 + slot * stride + index
+        if pua in added and added[pua] != glyph:
+            raise SystemExit(f"preview variant slot collision at U+{pua:04X}")
+        added[pua] = glyph
+for table in font["cmap"].tables:
+    if table.format == 4 and table.platformID in (0, 3):
+        table.cmap.update(added)
+    elif table.format == 12:
+        table.cmap.update(added)
+font.save(dst)
+print(f"math preview: {len(added)} variant code points -> {dst}")
+PY
 cp examples/book/welcome.md "$DIST/welcome.md"
 
 du -sh "$DIST/fonts/v2"

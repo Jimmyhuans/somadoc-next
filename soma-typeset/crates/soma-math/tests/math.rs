@@ -1313,3 +1313,160 @@ fn an_accent_falls_back_to_a_drawn_arrow_only_when_the_face_lacks_it() {
     assert!(result.items.iter().any(|item| item.text == "\u{20d7}"));
     assert!(!result.items.iter().any(|item| item.text == "→"));
 }
+
+/// A face with two integral design variants (like OpenType MATH fonts), so
+/// display integrals exercise the variant path instead of a scaled base glyph.
+struct TallOperatorMetrics;
+
+impl MathMetrics for TallOperatorMetrics {
+    fn advance(&self, text: &str, size: Width) -> Width {
+        let units = match text {
+            "∫" => 665,
+            "∞" => 1000,
+            "−" => 778,
+            _ => 500,
+        };
+        Width(size.0 * units / 1000)
+    }
+    fn ascent(&self, size: Width) -> Width {
+        Width(size.0 * 3 / 4)
+    }
+    fn descent(&self, size: Width) -> Width {
+        Width(size.0 / 4)
+    }
+    fn has(&self, character: char) -> bool {
+        (character as u32) < 0x1_0000
+    }
+    fn ink(&self, text: &str, size: Width) -> Option<(Width, Width)> {
+        if text == "∫" {
+            Some((Width(size.0 * 805 / 1000), Width(size.0 * 306 / 1000)))
+        } else {
+            None
+        }
+    }
+    fn vertical_variant_count(&self, text: &str) -> u16 {
+        if text == "∫" {
+            2
+        } else {
+            0
+        }
+    }
+    fn vertical_variant(
+        &self,
+        text: &str,
+        index: u16,
+        size: Width,
+    ) -> Option<soma_math::VerticalVariant> {
+        if text != "∫" {
+            return None;
+        }
+        let (advance, above, below) = match index {
+            0 => (665, 805, 306),
+            1 => (999, 1361, 861),
+            _ => return None,
+        };
+        Some(soma_math::VerticalVariant {
+            advance: Width(size.0 * advance / 1000),
+            above: Width(size.0 * above / 1000),
+            below: Width(size.0 * below / 1000),
+            right_gap: Width::ZERO,
+        })
+    }
+}
+
+#[test]
+fn a_display_integral_uses_the_design_variant_and_its_limits_clear_the_glyph() {
+    let style = MathStyle::default();
+    let result = layout(
+        r"\int_{-\infty}^{\infty} e^{-x^2}\,dx",
+        &style,
+        &TallOperatorMetrics,
+    )
+    .expect("layout");
+    let integral = result
+        .items
+        .iter()
+        .find(|item| item.text == "∫")
+        .expect("operator");
+    assert_eq!(
+        integral.variant(),
+        Some(1),
+        "the tall design variant is chosen"
+    );
+    assert_eq!(integral.design, style.size);
+    assert_eq!(integral.y.0, 0, "the variant is centred on the math axis");
+    // A text renderer compresses the scaled base glyph to the variant advance.
+    assert!(
+        (700..=800).contains(&integral.text_scale_x),
+        "fallback width scale {}",
+        integral.text_scale_x
+    );
+
+    let upper = result
+        .items
+        .iter()
+        .find(|item| item.text == "∞" && item.y.0 < 0)
+        .expect("upper limit");
+    let lower = result
+        .items
+        .iter()
+        .find(|item| item.text == "∞" && item.y.0 > 0)
+        .expect("lower limit");
+    // Rule 18: the upper limit's baseline sits `sup_drop` below the tall
+    // operator's ink top, not at 4/5 of the x-height.
+    let above = style.size.0 * 1361 / 1000;
+    let sup_drop = style.size.0 * i32::from(style.sup_drop) / 1000;
+    assert_eq!(-upper.y.0, above - sup_drop);
+    assert!(
+        upper.y.0 < -(style.size.0 * i32::from(style.sup_bottom_max_sub) / 1000),
+        "with a subscript present the upper limit is not pulled down"
+    );
+    assert!(
+        lower.y.0 >= style.size.0 * 861 / 1000,
+        "the lower limit clears the operator's ink bottom"
+    );
+    assert!(
+        upper.x.0 >= integral.x.0 + integral.text_scale_x as i32,
+        "limits sit to the right"
+    );
+}
+
+#[test]
+fn a_superscript_with_a_subscript_is_raised_to_four_fifths_x_height() {
+    let style = MathStyle::default();
+    let result = layout("x_i^2", &style, &TestMetrics).expect("layout");
+    let sup = result
+        .items
+        .iter()
+        .find(|item| item.text == "2")
+        .expect("superscript");
+    let depth = TestMetrics.descent(sup.size).0;
+    let bottom = -sup.y.0 - depth;
+    assert_eq!(
+        bottom,
+        style.size.0 * i32::from(style.sup_bottom_max_sub) / 1000,
+        "TeXbook rule 18(c): the superscript bottom is 4/5 x-height above the baseline"
+    );
+}
+
+#[test]
+fn preview_variant_char_maps_design_variants_to_private_use_code_points() {
+    let style = MathStyle::default();
+    let result = layout(r"\int", &style, &TallOperatorMetrics).expect("layout");
+    let integral = result
+        .items
+        .iter()
+        .find(|item| item.text == "∫")
+        .expect("operator");
+    assert_eq!(integral.preview_variant_char(), Some('\u{E24D}'));
+    // A plain text glyph selects no variant; a stretched glyph is drawn with
+    // its own stretch transform, not the variant mapping.
+    let plain = formula("x^2");
+    assert!(plain
+        .items
+        .iter()
+        .all(|item| item.preview_variant_char().is_none()));
+    let mut stretched = integral.clone();
+    stretched.stretch = 2000;
+    assert!(stretched.preview_variant_char().is_none());
+}
