@@ -2115,6 +2115,7 @@ dependencies = [
  "soma-doc",
  "soma-docx",
  "soma-engine",
+ "soma-highlight",
  "soma-html",
  "soma-hyphen",
  "soma-latex",

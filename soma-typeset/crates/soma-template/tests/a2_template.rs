@@ -657,7 +657,13 @@ fn plex_reference_template_matches_the_pandoc_design() {
     let expected_margin = PageLength::Length(LengthSpec::new(margin, Unit::Mm));
     assert_eq!(template.page.margin_top, expected_margin);
     assert_eq!(template.page.margin_bottom, expected_margin);
-    assert_eq!(template.page.folio.as_deref(), Some("{page}"));
+    assert_eq!(template.page.folio.as_deref(), Some("{page} / {pages}"));
+    assert_eq!(template.page.header_text.as_deref(), Some("running-title"));
+    assert_eq!(template.page.start_master.as_deref(), Some("opening"));
+    assert!(template
+        .masters
+        .iter()
+        .any(|master| { master.name == "opening" && master.header.value == Rational::ZERO }));
     assert!(template.cover.is_some());
     assert!(
         template.toc.is_none(),

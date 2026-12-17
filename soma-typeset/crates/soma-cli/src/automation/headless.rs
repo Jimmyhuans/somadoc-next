@@ -35,7 +35,7 @@ enum Source {
 /// A template or engine selection.
 #[derive(Clone, Debug)]
 enum Choice {
-    /// The built-in default (Plex template, `latex-v1` engine).
+    /// The built-in default (Plex template, `proposal-v2` engine).
     Default,
     /// YAML supplied inline with the request.
     Inline(String),
@@ -284,7 +284,7 @@ impl Headless {
                 "name": session.name,
                 "format": format,
                 "template": session.template.describe("default"),
-                "engine": session.engine.describe("latex-v1"),
+                "engine": session.engine.describe("proposal-v2"),
             }],
         }))
     }
@@ -358,7 +358,7 @@ impl Headless {
             "open": true,
             "source": {"kind": kind, "name": session.name, "format": format},
             "template": session.template.describe("default"),
-            "engine": session.engine.describe("latex-v1"),
+            "engine": session.engine.describe("proposal-v2"),
             "metrics": session.metrics.as_ref().map(|path| path.to_string_lossy().into_owned()),
             "hyphenation": session.hyphenation,
             "document": summary(&built),

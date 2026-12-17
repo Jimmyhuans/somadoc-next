@@ -87,6 +87,11 @@ pub const ELEMENTS: &[&str] = &[
     "coverDate",
     "coverColophon",
     "coverColophonRule",
+    "coverLabel",
+    "coverLogo",
+    "coverRule",
+    "coverFieldLabel",
+    "coverFieldValue",
 ];
 
 /// How a figure is sized and placed in the measure.
@@ -225,6 +230,12 @@ pub struct PageSpec {
     pub footer: LengthSpec,
     /// `running-title` (default) or a literal string.
     pub header_text: Option<String>,
+    /// Right-hand running head, when the template sets a two-part header.
+    pub header_right: Option<String>,
+    /// Rule thickness under the running head (zero draws none).
+    pub header_rule: LengthSpec,
+    /// Optional colour for the header rule.
+    pub header_rule_color: Option<u32>,
     /// Folio template: `{page}` and `{pages}` are substituted.
     pub folio: Option<String>,
     /// Master used for a page that begins a section (a chapter opening).
@@ -456,6 +467,12 @@ pub struct CoverSpec {
     pub master: Option<String>,
     /// Colophon placement: normal flow or pinned to the content bottom.
     pub colophon: CoverColophon,
+    /// Width of `meta.cover.logo`; `None` uses its natural size.
+    pub logo_width: Option<LengthSpec>,
+    /// Number of columns for `meta.cover.fields` (1..=4).
+    pub fields_columns: u8,
+    /// Draw two rules around the title block.
+    pub rules: bool,
 }
 
 /// Footnote settings.
@@ -481,6 +498,12 @@ pub struct TableSpec {
     pub style: RuleStyle,
     /// Packed `0xRRGGBB`; `None` uses the table style's color.
     pub color: Option<u32>,
+    /// Optional colour of the rule below the header row.
+    pub header_rule_color: Option<u32>,
+    /// Optional colour of the outer (top and bottom) rules.
+    pub outer_rule_color: Option<u32>,
+    /// Optional header-row background fill.
+    pub header_fill: Option<u32>,
     /// Whether a table fills the measure or keeps its natural width.
     pub width: TableWidth,
 }
@@ -575,6 +598,9 @@ impl Default for TableSpec {
             outer_column_rule: LengthSpec::zero(),
             style: RuleStyle::Solid,
             color: None,
+            header_rule_color: None,
+            outer_rule_color: None,
+            header_fill: None,
             width: TableWidth::Justify,
         }
     }
@@ -599,6 +625,9 @@ pub struct MasterSpec {
     pub header: LengthSpec,
     pub footer: LengthSpec,
     pub header_text: Option<String>,
+    pub header_right: Option<String>,
+    pub header_rule: LengthSpec,
+    pub header_rule_color: Option<u32>,
     pub folio: Option<String>,
 }
 
@@ -735,6 +764,7 @@ pub enum Property {
     CodeLabel,
     LineNumbers,
     CodeRules,
+    TableRules,
 }
 
 impl Property {
@@ -775,6 +805,7 @@ impl Property {
             Self::CodeLabel => "code-label",
             Self::LineNumbers => "line-numbers",
             Self::CodeRules => "code-rules",
+            Self::TableRules => "table-rules",
         }
     }
 
@@ -815,6 +846,7 @@ impl Property {
             "code-label" => Self::CodeLabel,
             "line-numbers" => Self::LineNumbers,
             "code-rules" => Self::CodeRules,
+            "table-rules" => Self::TableRules,
             _ => return None,
         })
     }
@@ -949,6 +981,9 @@ fn template_from_value(root: &Value) -> Result<Template, TemplateError> {
         Some(_) => Some(CoverSpec {
             master: None,
             colophon: CoverColophon::Flow,
+            logo_width: None,
+            fields_columns: 1,
+            rules: false,
         }),
         None => None,
     };
@@ -1109,6 +1144,9 @@ fn parse_page(value: &Value, path: &str) -> Result<PageSpec, TemplateError> {
         "header",
         "footer",
         "header-text",
+        "header-right",
+        "header-rule-width",
+        "header-rule-color",
         "folio",
         "start-master",
         "front-matter",
@@ -1176,6 +1214,21 @@ fn parse_page(value: &Value, path: &str) -> Result<PageSpec, TemplateError> {
         .transpose()?
         .unwrap_or(zero);
     let header_text = fields.optional_str("header-text")?;
+    let header_right = fields.optional_str("header-right")?;
+    let header_rule = fields
+        .optional("header-rule-width")
+        .map(|value| parse_length(value, "page"))
+        .transpose()?
+        .unwrap_or_else(LengthSpec::zero);
+    if header_rule.value.num() < 0 {
+        return Err(fields.error("header-rule-width must not be negative"));
+    }
+    let header_rule_color = fields
+        .optional_str("header-rule-color")?
+        .map(|text| {
+            parse_color(&text).ok_or_else(|| fields.error("header-rule-color must be #rrggbb"))
+        })
+        .transpose()?;
     let folio = fields.optional_str("folio")?;
     let start_master = fields.optional_str("start-master")?;
     let front_matter = match fields.optional_str("front-matter")?.as_deref() {
@@ -1196,6 +1249,9 @@ fn parse_page(value: &Value, path: &str) -> Result<PageSpec, TemplateError> {
         header,
         footer,
         header_text,
+        header_right,
+        header_rule,
+        header_rule_color,
         folio,
         start_master,
         front_matter,
@@ -1270,14 +1326,50 @@ fn parse_index(value: &Value, path: &str) -> Result<IndexSpec, TemplateError> {
 
 fn parse_cover(value: &Value, path: &str) -> Result<CoverSpec, TemplateError> {
     let fields = Fields::new(value, path)?;
-    fields.reject_unknown(&["master", "colophon"])?;
+    fields.reject_unknown(&[
+        "master",
+        "colophon",
+        "logo-width",
+        "fields-columns",
+        "rules",
+    ])?;
     let master = fields.optional_str("master")?;
-    let colophon = match fields.optional_str("colophon")? {
+    let colophon = match fields.optional_str("colophon")?.as_deref() {
         Some(text) => CoverColophon::parse(&text)
             .ok_or_else(|| fields.error("cover.colophon must be flow or bottom"))?,
         None => CoverColophon::Flow,
     };
-    Ok(CoverSpec { master, colophon })
+    let logo_width = fields
+        .optional("logo-width")
+        .map(|value| parse_length(value, "cover"))
+        .transpose()?;
+    if logo_width.is_some_and(|length| length.value.num() < 0) {
+        return Err(fields.error("cover.logo-width must not be negative"));
+    }
+    let fields_columns = match fields.optional_str("fields-columns")? {
+        Some(text) => {
+            let value = text
+                .parse::<u8>()
+                .map_err(|_| fields.error("cover.fields-columns must be 1, 2, 3 or 4"))?;
+            if !(1..=4).contains(&value) {
+                return Err(fields.error("cover.fields-columns must be 1, 2, 3 or 4"));
+            }
+            value
+        }
+        None => 1,
+    };
+    let rules = match fields.optional_str("rules")?.as_deref() {
+        None | Some("false") | Some("no") => false,
+        Some("true") | Some("yes") => true,
+        Some(_) => return Err(fields.error("cover.rules must be true or false")),
+    };
+    Ok(CoverSpec {
+        master,
+        colophon,
+        logo_width,
+        fields_columns,
+        rules,
+    })
 }
 
 fn parse_toc(value: &Value, path: &str) -> Result<TocSpec, TemplateError> {
@@ -1370,6 +1462,9 @@ fn parse_table(value: &Value, path: &str) -> Result<TableSpec, TemplateError> {
         "outer-column-rule-width",
         "rule-style",
         "rule-color",
+        "header-rule-color",
+        "outer-rule-color",
+        "header-fill",
         "width",
     ])?;
 
@@ -1402,6 +1497,20 @@ fn parse_table(value: &Value, path: &str) -> Result<TableSpec, TemplateError> {
     if let Some(text) = fields.optional_str("rule-color")? {
         spec.color =
             Some(parse_color(&text).ok_or_else(|| fields.error("rule color must be #rrggbb"))?);
+    }
+    if let Some(text) = fields.optional_str("header-rule-color")? {
+        spec.header_rule_color = Some(
+            parse_color(&text).ok_or_else(|| fields.error("header-rule-color must be #rrggbb"))?,
+        );
+    }
+    if let Some(text) = fields.optional_str("outer-rule-color")? {
+        spec.outer_rule_color = Some(
+            parse_color(&text).ok_or_else(|| fields.error("outer-rule-color must be #rrggbb"))?,
+        );
+    }
+    if let Some(text) = fields.optional_str("header-fill")? {
+        spec.header_fill =
+            Some(parse_color(&text).ok_or_else(|| fields.error("header-fill must be #rrggbb"))?);
     }
     if let Some(text) = fields.optional_str("width")? {
         spec.width = TableWidth::parse(&text)
@@ -1448,7 +1557,16 @@ fn parse_masters(value: &Value, path: &str) -> Result<Vec<MasterSpec>, TemplateE
     for (index, item) in value.as_seq(path)?.iter().enumerate() {
         let path = alloc::format!("{path}[{index}]");
         let fields = Fields::new(item, &path)?;
-        fields.reject_unknown(&["name", "header", "footer", "header-text", "folio"])?;
+        fields.reject_unknown(&[
+            "name",
+            "header",
+            "footer",
+            "header-text",
+            "header-right",
+            "header-rule-width",
+            "header-rule-color",
+            "folio",
+        ])?;
 
         let name = fields.require_str("name")?;
         check_token(&name, fields.error("master name must be a non-empty token"))?;
@@ -1472,11 +1590,29 @@ fn parse_masters(value: &Value, path: &str) -> Result<Vec<MasterSpec>, TemplateE
             }
         }
 
+        let header_rule = fields
+            .optional("header-rule-width")
+            .map(|value| parse_length(value, &path))
+            .transpose()?
+            .unwrap_or_else(LengthSpec::zero);
+        if header_rule.value.num() < 0 {
+            return Err(fields.error("header-rule-width must not be negative"));
+        }
+        let header_rule_color = fields
+            .optional_str("header-rule-color")?
+            .map(|text| {
+                parse_color(&text).ok_or_else(|| fields.error("header-rule-color must be #rrggbb"))
+            })
+            .transpose()?;
+
         out.push(MasterSpec {
             name,
             header,
             footer,
             header_text: fields.optional_str("header-text")?,
+            header_right: fields.optional_str("header-right")?,
+            header_rule,
+            header_rule_color,
             folio: fields.optional_str("folio")?,
         });
     }
@@ -1694,7 +1830,8 @@ fn parse_declaration(
         | Property::HangingPunctuation
         | Property::CodeLabel
         | Property::LineNumbers
-        | Property::CodeRules => {
+        | Property::CodeRules
+        | Property::TableRules => {
             let flag = match text.as_str() {
                 "true" | "yes" => true,
                 "false" | "no" => false,

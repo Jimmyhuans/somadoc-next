@@ -463,7 +463,10 @@ impl<'a> Shaped<'a> {
             let mut width = metrics.atom_advance(index as u32, atom, atom.style).0 as i64;
             // Tracking opens the space *between* atoms; the last one would only
             // pad the line end.
-            if tracking > 0 && index + 1 < atom_count && atom.kind != AtomKind::InlineObject {
+            if tracking > 0
+                && index + 1 < atom_count
+                && !matches!(atom.kind, AtomKind::InlineObject | AtomKind::Gap)
+            {
                 width += tracking;
             }
             atom_width.push(width);

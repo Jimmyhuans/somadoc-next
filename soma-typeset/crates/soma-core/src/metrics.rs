@@ -61,7 +61,7 @@ pub trait Metrics: Sync {
     /// when the breaker asks after the break is chosen (`line_vertical`).
     fn atom_advance(&self, _index: u32, atom: &Atom, style: StyleId) -> Width {
         match atom.kind {
-            AtomKind::InlineObject => self.object_advance(&atom.text, style),
+            AtomKind::InlineObject | AtomKind::Gap => self.object_advance(&atom.text, style),
             _ => self.advance(&atom.text, style),
         }
     }
@@ -70,7 +70,7 @@ pub trait Metrics: Sync {
     /// [`Self::atom_advance`].
     fn atom_glyph_metrics(&self, _index: u32, atom: &Atom, style: StyleId) -> GlyphMetrics {
         match atom.kind {
-            AtomKind::InlineObject => self.object_metrics(&atom.text, style),
+            AtomKind::InlineObject | AtomKind::Gap => self.object_metrics(&atom.text, style),
             _ => self.glyph_metrics(&atom.text, style),
         }
     }

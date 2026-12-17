@@ -90,6 +90,8 @@ async fn run(studio: Studio, only: Option<String>) {
             emit(&document, &lines);
             lines.push(s21(&document, studio).await);
             emit(&document, &lines);
+            lines.push(s22(&document, studio).await);
+            emit(&document, &lines);
         } else {
             lines.push(s2(&document, studio).await);
             emit(&document, &lines);
@@ -1467,6 +1469,63 @@ async fn s21(document: &Document, studio: Studio) -> String {
         ok,
         format!("构建 {ready} · 页 {pages} · 首行 {first} · 末行 {last} · 续 {badge}"),
     )
+}
+
+/// Local mode: the source mirror must keep a trailing empty line and follow
+/// the textarea scroll, otherwise a click on a marker near the end lands a
+/// line below the visible marker.
+async fn s22(document: &Document, studio: Studio) -> String {
+    let original = studio.source.get_untracked();
+    state::set_mode(studio, Mode::Split);
+    studio.source_open.set(true);
+    let mut sample = String::from("# 顶部\n\n");
+    for index in 0..80 {
+        sample.push_str(&format!("第 {index} 行普通文字。\n"));
+    }
+    sample.push_str("## 底部标记\n");
+    studio.source.set(sample);
+    let before = studio.build_seq.get_untracked();
+    state::rebuild_now(studio);
+    let ready = wait_for(
+        || {
+            studio.build_seq.get_untracked() > before
+                && !studio.building.get_untracked()
+                && studio.build_error.get_untracked().is_none()
+        },
+        80,
+    )
+    .await;
+    TimeoutFuture::new(160).await;
+
+    let editor = query(document, "#source-editor")
+        .and_then(|element| element.dyn_into::<web_sys::HtmlTextAreaElement>().ok());
+    let mirror = query(document, ".source-mirror")
+        .and_then(|element| element.dyn_into::<HtmlElement>().ok());
+    let ok = match (&editor, &mirror) {
+        (Some(editor), Some(mirror)) => {
+            let height_ok = (editor.scroll_height() - mirror.scroll_height()).abs() <= 1;
+            editor.set_scroll_top(editor.scroll_height());
+            fire(editor.as_ref(), "scroll");
+            TimeoutFuture::new(80).await;
+            let scroll_ok = (editor.scroll_top() - mirror.scroll_top()).abs() <= 1;
+            height_ok && scroll_ok
+        }
+        _ => false,
+    };
+    let detail = match (&editor, &mirror) {
+        (Some(editor), Some(mirror)) => format!(
+            "高 {} / {} · 滚动 {} / {}",
+            editor.scroll_height(),
+            mirror.scroll_height(),
+            editor.scroll_top(),
+            mirror.scroll_top()
+        ),
+        _ => String::from("缺少编辑器或镜像层"),
+    };
+    studio.source.set(original);
+    state::rebuild_now(studio);
+    let _ = wait_for(|| !studio.building.get_untracked(), 80).await;
+    result("S22", ready && ok, detail)
 }
 
 /// Local mode: the PDF must be written by wasm, not by Axum. Runs before S2

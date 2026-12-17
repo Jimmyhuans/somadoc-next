@@ -87,7 +87,7 @@ only).
 | [0066](0066-word-styles-and-media.md) | Word styles resolved through `basedOn`; embedded images as figures | Accepted |
 | [0067](0067-latex-macros.md) | LaTeX macros and counters expanded before parsing | Accepted |
 | [0068](0068-figure-units-and-image-sizes.md) | Figure/caption units, table headers that never stand alone, intrinsic image sizes | Accepted |
-| [0069](0069-latex-article-defaults.md) | The built-in template is LaTeX `article` 10pt; `latex-v1` preset | Superseded by ADR-0088; design archived |
+| [0069](0069-latex-article-defaults.md) | The built-in template is LaTeX `article` 10pt; `latex-v1` preset | Superseded by ADR-0088; CLI default superseded by ADR-0162; design archived |
 | [0070](0070-math-v2.md) | Math v2: TeX atom classes and spacing, `MATH` constants + glyph ink, style levels, inline math breaking | Accepted |
 | [0071](0071-web-kp-slice.md) | Browser slice: `soma-core` + `soma-rules` behind a C ABI; three defaulted `Metrics` methods; no wasm-bindgen | Accepted |
 | [0072](0072-emergency-window.md) | The emergency stage gets a width window: 1.26M → 30k candidates at 20 em, same breaks (D94) | Accepted |
@@ -178,6 +178,8 @@ only).
 | [0158](0158-cli-automation-mcp.md) | Standardized automation: CLI as a library with exit code 2 for usage errors, command registry, scoped workspace, JSON-lines control server, and an rmcp MCP server; no typesetting change | Accepted |
 | [0159](0159-math-preview-variants-and-script-placement.md) | The browser proof draws vertical math design variants through a PUA-mapped preview math font (display integral, delimiters, radicals match the PDF glyph); `text_scale_x` compresses big-operator and delimiter fallbacks; TeXbook rule 18(c) raises the superscript bottom with a subscript instead of pulling it down, so integral limits sit at the top and bottom of the glyph | Accepted |
 | [0160](0160-texbook-script-drops.md) | Script baseline drops use TeXbook's symbol-font constants (386‰/50‰) instead of the `MATH` table's `SuperscriptBaselineDropMax`/`SubscriptBaselineDropMin`, so side limits sit 0.02 pt from LaTeX/KaTeX; the both-script gap is opened only when below `SubSuperscriptGapMin`, raising the superscript up to `SuperscriptBottomMaxWithSubscript` and splitting the rest equally | Accepted |
+| [0161](0161-plex-running-head-and-folio.md) | Plex v4 adds a running title header and `{page} / {pages}` folio on continuation pages, with an `opening` master that suppresses the header on H1-opened pages; content box and page counts unchanged | Accepted |
+| [0162](0162-proposal-v2-tail-balance.md) | `proposal-v2` keeps v1's 8em tail window and drops `short_last_scale` from 2M to 1_500, so CJK word prices and full justified edges win instead of splitting `同一份`/`服务器`; shared CLI/Studio default | Accepted |
 
 ## Rules
 

@@ -29,6 +29,7 @@
 
 extern crate alloc;
 
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -37,7 +38,9 @@ use soma_doc::block::{
     BlockQuote, Cell, CodeBlock, Column, DiagramBlock, DiagramDialect, Figure, Heading, List,
     ListItem, Paragraph, Row, Table, ThematicBreak,
 };
-use soma_doc::inline::{Container, Image, Inline, LineBreak, LineBreakKind, Link, Ruby};
+use soma_doc::inline::{
+    Container, Image, Inline, LineBreak, LineBreakKind, Link, MathInline, Ruby,
+};
 use soma_doc::meta::{DocumentMeta, ImageRef};
 use soma_doc::node::NodeMeta;
 use soma_doc::Attrs;
@@ -1056,6 +1059,15 @@ fn build_inline(element: &Element) -> Option<Inline> {
         }
         "img" => build_image(element).map(Inline::Image),
         "br" => Some(Inline::LineBreak(LineBreak::new(meta, LineBreakKind::Hard))),
+        "span"
+            if element
+                .attr("class")
+                .is_some_and(|classes| classes.split_whitespace().any(|class| class == "gap")) =>
+        {
+            let width = element.attr("data-width").unwrap_or("").trim();
+            is_em_length(width)
+                .then(|| Inline::Math(MathInline::new(meta, format!("\\hspace{{{width}}}"))))
+        }
         "ruby" => {
             let base = raw_text(
                 &element
@@ -1093,6 +1105,15 @@ fn build_image(element: &Element) -> Option<Image> {
         reference = reference.with_alt(alt);
     }
     Some(Image::new(element_meta(element), reference))
+}
+
+/// `2`, `2.1em` or `.5em` — the width syntax accepted by `<span class="gap" data-width="…">`.
+fn is_em_length(text: &str) -> bool {
+    let text = text.strip_suffix("em").map(str::trim_end).unwrap_or(text);
+    !text.is_empty()
+        && text.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && text.chars().any(|c| c.is_ascii_digit())
+        && text.chars().filter(|&c| c == '.').count() <= 1
 }
 
 fn trim_inlines(inlines: &mut Vec<Inline>) {

@@ -609,7 +609,8 @@ table.compact td.num, table.compact th.num {
   outline: 0;
   resize: none;
   background: transparent;
-  color: var(--ink);
+  color: transparent;
+  caret-color: var(--ink);
   font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.7;
@@ -619,6 +620,7 @@ table.compact td.num, table.compact th.num {
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
+  overflow-anchor: none;
 }
 .source-input::-webkit-scrollbar { width: 12px; }
 .source-input:focus { background: transparent; }
@@ -628,7 +630,7 @@ table.compact td.num, table.compact th.num {
   z-index: 0;
   margin: 0;
   padding: 10px 14px;
-  color: transparent;
+  color: var(--ink);
   font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.7;
@@ -640,6 +642,7 @@ table.compact td.num, table.compact th.num {
   pointer-events: none;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
+  overflow-anchor: none;
 }
 .source-mirror::-webkit-scrollbar { width: 12px; height: 0; }
 .source-mirror::-webkit-scrollbar-thumb,
@@ -653,6 +656,33 @@ table.compact td.num, table.compact th.num {
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
+/* Editor syntax colors: classification comes from soma-studio-core::editor
+   (the same soma-highlight lexer as the proof); only color is styled here so
+   glyph advances and wrapping stay identical to the textarea. */
+.md-marker { color: var(--faint); }
+.md-heading { color: var(--accent-2); }
+.md-strong { color: var(--ink); }
+.md-em { color: var(--ink-2); }
+.md-strike { color: var(--muted); text-decoration: line-through; }
+.md-code { color: var(--amber); }
+.md-code-block { color: var(--ink-2); }
+.md-fence { color: var(--faint); }
+.md-fence-info { color: var(--accent); }
+.md-quote { color: var(--muted); }
+.md-link { color: var(--accent); }
+.md-url { color: var(--faint); }
+.md-math { color: var(--purple); }
+.md-rule { color: var(--faint); }
+.md-table { color: var(--muted); }
+.syn-comment { color: var(--faint); }
+.syn-keyword { color: var(--purple); }
+.syn-string { color: var(--green); }
+.syn-number { color: var(--amber); }
+.syn-type { color: var(--amber); }
+.syn-function { color: var(--accent); }
+.syn-variable { color: var(--red); }
+.syn-meta { color: var(--amber); }
+.syn-literal { color: var(--amber); }
 .source-diagnostics {
   flex: 0 0 auto;
   max-height: 34%;

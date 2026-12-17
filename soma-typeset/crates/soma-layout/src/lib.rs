@@ -1147,27 +1147,29 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
         let mut header = Vec::new();
         let mut footer = Vec::new();
         if master.header_height.0 > 0 {
+            // A running head names the chapter that governs the page. In
+            // book mode a chapter opens on its own page, so the page-start
+            // and page-end chapters agree. A sample sheet may open a
+            // chapter mid-page; the page then carries the new chapter
+            // rather than the one it is leaving.
+            let last_item = vertical_items
+                .get(previous..end)
+                .and_then(|slice| slice.iter().map(|item| item.item).max())
+                .unwrap_or(0);
+            let running_text = builder
+                .headings
+                .iter()
+                .rev()
+                .find(|heading| heading.level == 1 && heading.item <= last_item)
+                .map(|heading| heading.text.clone())
+                .unwrap_or_default();
             let source = master.header_text.as_deref().unwrap_or("running-title");
             let text = if source == "running-title" {
-                // A running head names the chapter that governs the page. In
-                // book mode a chapter opens on its own page, so the page-start
-                // and page-end chapters agree. A sample sheet may open a
-                // chapter mid-page; the page then carries the new chapter
-                // rather than the one it is leaving.
-                let last_item = vertical_items
-                    .get(previous..end)
-                    .and_then(|slice| slice.iter().map(|item| item.item).max())
-                    .unwrap_or(0);
-                builder
-                    .headings
-                    .iter()
-                    .rev()
-                    .find(|heading| heading.level == 1 && heading.item <= last_item)
-                    .map(|heading| heading.text.clone())
-                    .unwrap_or_default()
+                running_text.clone()
             } else {
                 String::from(source)
             };
+            let mut left_height = Width::ZERO;
             if let Some(block) = margin_block(
                 &mut builder,
                 NodeId(next_node),
@@ -1178,7 +1180,63 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
                 Width(-master.header_height.0),
                 false,
             ) {
+                left_height = block
+                    .lines
+                    .first()
+                    .map(|line| line.line.height)
+                    .unwrap_or(block.height);
                 header.push(block);
+                next_node += 1;
+            }
+            if let Some(right) = master.header_right.as_deref() {
+                let right_text = if right == "running-title" {
+                    running_text
+                } else {
+                    String::from(right)
+                };
+                if let Some(mut block) = margin_block(
+                    &mut builder,
+                    NodeId(next_node),
+                    &right_text,
+                    styled.running_head_style(),
+                    content_width,
+                    master.header_height,
+                    Width(-master.header_height.0),
+                    false,
+                ) {
+                    block.x = Width((content_width.0 - block.width.0).max(0));
+                    header.push(block);
+                    next_node += 1;
+                }
+            }
+            if master.header_rule.0 > 0 {
+                let line_height = if left_height.0 > 0 {
+                    left_height
+                } else {
+                    builder
+                        .metrics
+                        .line_metrics(styled.running_head_style())
+                        .height()
+                };
+                let y =
+                    Width(-master.header_height.0 + line_height.0 + Width::from_em_frac(1, 8).0);
+                header.push(PlacedBlock {
+                    node: NodeId(next_node),
+                    kind: BoxKind::Rule,
+                    style: master.header_rule_style,
+                    x: Width::ZERO,
+                    y,
+                    width: content_width,
+                    height: master.header_rule,
+                    lines: Vec::new(),
+                    marks: Vec::new(),
+                    line_offset: 0,
+                    lines_total: 0,
+                    stage: FallbackStage::Normal,
+                    math: None,
+                    inline_math: Vec::new(),
+                    ruby: Vec::new(),
+                });
                 next_node += 1;
             }
         }
@@ -2500,8 +2558,16 @@ impl Builder<'_> {
                     }
 
                     // Rules occupy their own vertical space, so a continuation
-                    // page can shift them like any other block.
-                    let rules = self.styled.table_rules();
+                    // page can shift them like any other block. A table can
+                    // turn the template's rules off with `table-rules: false`.
+                    let mut rules = self.styled.table_rules();
+                    if !table_computed.table_rules {
+                        rules.rule = Width::ZERO;
+                        rules.header_rule = Width::ZERO;
+                        rules.outer_rule = Width::ZERO;
+                        rules.column_rule = Width::ZERO;
+                        rules.outer_column_rule = Width::ZERO;
+                    }
                     let mut rule_after = vec![Width::ZERO; row_count];
                     for (row, slot) in rule_after.iter_mut().enumerate() {
                         *slot = if row + 1 == row_count {
@@ -2542,15 +2608,55 @@ impl Builder<'_> {
                     let header_height = row_top.get(header_rows).copied().unwrap_or(cursor);
 
                     let mut blocks = Vec::new();
-                    let pen = RulePen {
+                    let dashed = rules.style == soma_template::RuleStyle::Dashed;
+                    let body_pen = RulePen {
                         node: node.meta.id,
                         style: rules.style_id,
-                        dashed: rules.style == soma_template::RuleStyle::Dashed,
+                        dashed,
                     };
+                    let header_pen = RulePen {
+                        node: node.meta.id,
+                        style: rules.header_style_id,
+                        dashed,
+                    };
+                    let outer_pen = RulePen {
+                        node: node.meta.id,
+                        style: rules.outer_style_id,
+                        dashed,
+                    };
+                    // A header fill sits behind the header cells and rules.
+                    if let Some(fill_style) = rules.fill_style_id {
+                        if header_rows > 0 {
+                            let fill_y = row_top[0];
+                            let fill_height = row_heights
+                                .iter()
+                                .take(header_rows)
+                                .fold(Width::ZERO, |sum, height| sum + *height);
+                            if fill_height.0 > 0 {
+                                blocks.push(PlacedBlock {
+                                    node: node.meta.id,
+                                    kind: BoxKind::TableRule,
+                                    style: fill_style,
+                                    x: Width(column_x[0]),
+                                    y: fill_y,
+                                    width: table_width,
+                                    height: fill_height,
+                                    lines: Vec::new(),
+                                    marks: Vec::new(),
+                                    line_offset: 0,
+                                    lines_total: 0,
+                                    stage: FallbackStage::Normal,
+                                    math: None,
+                                    inline_math: Vec::new(),
+                                    ruby: Vec::new(),
+                                });
+                            }
+                        }
+                    }
                     if rules.outer_rule.0 > 0 {
                         push_horizontal_rule(
                             &mut blocks,
-                            pen,
+                            outer_pen,
                             Width(column_x[0]),
                             Width::ZERO,
                             table_width,
@@ -2598,6 +2704,13 @@ impl Builder<'_> {
                             while column < columns && !covered[column] {
                                 column += 1;
                             }
+                            let pen = if row + 1 == row_count {
+                                outer_pen
+                            } else if header_rows > 0 && row < header_rows {
+                                header_pen
+                            } else {
+                                body_pen
+                            };
                             push_horizontal_rule(
                                 &mut blocks,
                                 pen,
@@ -2641,6 +2754,11 @@ impl Builder<'_> {
                             }
                         }
                         covered.sort_unstable();
+                        let pen = if boundary == 0 || boundary == columns {
+                            outer_pen
+                        } else {
+                            body_pen
+                        };
                         let mut cursor = 0i32;
                         let mut emit = |from: i32, to: i32| {
                             if to <= from {
@@ -2714,7 +2832,7 @@ impl Builder<'_> {
                     if end_rule_height.0 > 0 {
                         push_horizontal_rule(
                             &mut end_rule,
-                            pen,
+                            outer_pen,
                             Width(table_left),
                             Width::ZERO,
                             table_width,
@@ -2880,7 +2998,7 @@ impl Builder<'_> {
                         height,
                         before: self.before_glue(&computed),
                         after: self.after_glue(&computed),
-                        keep_with_next: false,
+                        keep_with_next: computed.keep_with_next,
                         page_break_before: false,
                         forced_break: false,
                         section_start: false,
@@ -3539,11 +3657,18 @@ impl Builder<'_> {
                                         penalty: part.penalty,
                                     });
                                 }
+                                let blank = part.layout.items.is_empty()
+                                    && part.layout.rules.is_empty()
+                                    && part.layout.width.0 > 0;
                                 let marker = objects.push(&node.source, part.layout);
                                 out.push(OwnedSpan {
                                     text: marker,
                                     style,
-                                    kind: SpanKind::Object,
+                                    kind: if blank {
+                                        SpanKind::Gap
+                                    } else {
+                                        SpanKind::Object
+                                    },
                                     decor,
                                     link: link.map(String::from),
                                     width: Width::ZERO,
@@ -4287,6 +4412,9 @@ impl Builder<'_> {
             .unwrap_or(soma_template::CoverSpec {
                 master: None,
                 colophon: soma_template::CoverColophon::Flow,
+                logo_width: None,
+                fields_columns: 1,
+                rules: false,
             });
         let master = match spec.master.as_deref() {
             None | Some("default") => self.current_master,
@@ -4304,12 +4432,87 @@ impl Builder<'_> {
             colophon,
         } = cover_lines(doc);
 
+        let cover = doc.meta.cover.as_ref();
+        let label = cover.and_then(|cover| {
+            cover
+                .fields
+                .iter()
+                .find(|field| field.key == "cover-label")
+                .map(|field| field.value.clone())
+        });
+        let logo = cover.and_then(|cover| cover.logo.clone());
+        let fields: Vec<(String, String)> = cover
+            .map(|cover| {
+                cover
+                    .fields
+                    .iter()
+                    .filter(|field| field.key != "colophon" && field.key != "cover-label")
+                    .map(|field| (field.key.clone(), field.value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
         // The cover is one atomic flow item: a cover that does not fit on one
         // page is an overflow, never a spill onto page two. All spacing is
         // internal — the first block's `space-before` positions the title, it is
         // not page glue.
         let mut blocks = Vec::new();
         let mut y = Width::ZERO;
+        if let Some(text) = label.filter(|text| !text.trim().is_empty()) {
+            let node = self.generated_id();
+            let inline = Inline::Text(soma_doc::Text::new(soma_doc::NodeMeta::synthesized(), text));
+            if let Some(item) =
+                self.paragraph_item(node, BoxKind::Paragraph, &[inline], styles.label)?
+            {
+                self.place_cover_item(item, &mut blocks, &mut y);
+            }
+        }
+        if let Some(image) = logo {
+            let logo_style = self.computed(styles.logo);
+            let width = match self.styled.cover_logo_width() {
+                Some(width) => width,
+                None => match image.intrinsic {
+                    Some(intrinsic) if intrinsic.width_px > 0 => {
+                        let body = self.styled.body_pt();
+                        let units = intrinsic.width_px as i64 * 3 * 4096 * body.den()
+                            / (4 * body.num().max(1));
+                        Width(units.min(self.content_width.0 as i64) as i32)
+                    }
+                    _ => Width(self.content_width.0 / 2),
+                },
+            };
+            let width = Width(width.0.min(self.content_width.0).max(1));
+            let height = match image.intrinsic {
+                Some(intrinsic) if intrinsic.width_px > 0 => {
+                    width.scale(intrinsic.height_px as i32, intrinsic.width_px as i32)
+                }
+                _ => width.scale(2, 3),
+            };
+            y = y + logo_style.space_before;
+            let node = self.generated_id();
+            self.text.mark_figure(node, image.src.as_str(), None);
+            blocks.push(PlacedBlock {
+                node,
+                kind: BoxKind::Figure,
+                style: styles.logo,
+                x: Width((self.content_width.0 - width.0).max(0) / 2),
+                y,
+                width,
+                height,
+                lines: Vec::new(),
+                marks: Vec::new(),
+                line_offset: 0,
+                lines_total: 0,
+                stage: FallbackStage::Normal,
+                math: None,
+                inline_math: Vec::new(),
+                ruby: Vec::new(),
+            });
+            y = y + height + logo_style.space_after;
+        }
+        if spec.rules {
+            self.push_cover_rule(styles.rule, &mut blocks, &mut y);
+        }
         for (style, text) in [
             (styles.title, title),
             (styles.subtitle, subtitle),
@@ -4326,13 +4529,86 @@ impl Builder<'_> {
             else {
                 continue;
             };
-            y = y + item.before.width;
-            for mut block in item.blocks {
-                block.y = y;
-                blocks.push(block);
+            self.place_cover_item(item, &mut blocks, &mut y);
+        }
+        if spec.rules {
+            self.push_cover_rule(styles.rule, &mut blocks, &mut y);
+        }
+        if !fields.is_empty() {
+            let columns = (spec.fields_columns as usize).clamp(1, 4);
+            let rows = (fields.len() + columns - 1) / columns;
+            let label_style = styles.field_label;
+            let value_style = styles.field_value;
+            let label_computed = self.computed(label_style);
+            let value_computed = self.computed(value_style);
+            let label_gap = Width::from_em_frac(11, 20);
+            let column_gap = Width::from_em_frac(14, 5);
+            let row_gap = label_computed.space_after.max(value_computed.space_after);
+            // A field block opens with its label style's `space-before`, which
+            // is how a template puts the legal-size gap below the cover rule.
+            y = y + label_computed.space_before;
+            let mut max_label = vec![Width::ZERO; columns];
+            let mut max_value = vec![Width::ZERO; columns];
+            for (index, (key, value)) in fields.iter().enumerate() {
+                let column = index % columns;
+                max_label[column] = max_label[column].max(self.metrics.advance(key, label_style));
+                max_value[column] = max_value[column].max(self.metrics.advance(value, value_style));
             }
-            y = y + item.height;
-            y = y + item.after.width;
+            let mut column_x = vec![Width::ZERO; columns];
+            let mut cursor = Width::ZERO;
+            for column in 0..columns {
+                column_x[column] = cursor;
+                cursor = cursor + max_label[column] + label_gap + max_value[column] + column_gap;
+            }
+            for row in 0..rows {
+                let mut cells: Vec<(FlowItem, FlowItem)> = Vec::new();
+                let mut row_height = Width::ZERO;
+                for column in 0..columns {
+                    let index = row * columns + column;
+                    if index >= fields.len() {
+                        break;
+                    }
+                    let (key, value) = &fields[index];
+                    let label_node = self.generated_id();
+                    let label_item = self.text_item_at(
+                        label_node,
+                        BoxKind::Paragraph,
+                        key,
+                        label_style,
+                        Slot {
+                            x: column_x[column],
+                            width: max_label[column].max(Width::new(1)),
+                            align: Align::Left,
+                        },
+                    )?;
+                    let value_x = column_x[column] + max_label[column] + label_gap;
+                    let value_node = self.generated_id();
+                    let value_item = self.text_item_at(
+                        value_node,
+                        BoxKind::Paragraph,
+                        value,
+                        value_style,
+                        Slot {
+                            x: value_x,
+                            width: max_value[column].max(Width::new(1)),
+                            align: Align::Left,
+                        },
+                    )?;
+                    row_height = row_height.max(label_item.height).max(value_item.height);
+                    cells.push((label_item, value_item));
+                }
+                for (label_item, value_item) in cells {
+                    for mut block in label_item.blocks {
+                        block.y = block.y + y;
+                        blocks.push(block);
+                    }
+                    for mut block in value_item.blocks {
+                        block.y = block.y + y;
+                        blocks.push(block);
+                    }
+                }
+                y = y + row_height + row_gap;
+            }
         }
 
         // The colophon is its own small block: a hairline, then one line per
@@ -4348,7 +4624,12 @@ impl Builder<'_> {
             let rule_style = styles.colophon_rule;
             let rule = self.computed(rule_style);
             let rule_width = Width(self.content_width.0 * 2 / 5);
-            let rule_height = Width::from_em_frac(1, 32);
+            let show_rule = rule.rule_width != Some(Width::ZERO);
+            let rule_height = if show_rule {
+                Width::from_em_frac(1, 32)
+            } else {
+                Width::ZERO
+            };
             let bottom = spec.colophon == soma_template::CoverColophon::Bottom;
             let mut colophon_blocks = Vec::new();
             let mut local_y = if bottom {
@@ -4356,24 +4637,26 @@ impl Builder<'_> {
             } else {
                 rule.space_before
             };
-            let node = self.generated_id();
-            colophon_blocks.push(PlacedBlock {
-                node,
-                kind: BoxKind::Rule,
-                style: rule_style,
-                x: Width((self.content_width.0 - rule_width.0).max(0) / 2),
-                y: local_y,
-                width: rule_width,
-                height: rule_height,
-                lines: Vec::new(),
-                marks: Vec::new(),
-                line_offset: 0,
-                lines_total: 0,
-                stage: FallbackStage::Normal,
-                math: None,
-                inline_math: Vec::new(),
-                ruby: Vec::new(),
-            });
+            if show_rule {
+                let node = self.generated_id();
+                colophon_blocks.push(PlacedBlock {
+                    node,
+                    kind: BoxKind::Rule,
+                    style: rule_style,
+                    x: Width((self.content_width.0 - rule_width.0).max(0) / 2),
+                    y: local_y,
+                    width: rule_width,
+                    height: rule_height,
+                    lines: Vec::new(),
+                    marks: Vec::new(),
+                    line_offset: 0,
+                    lines_total: 0,
+                    stage: FallbackStage::Normal,
+                    math: None,
+                    inline_math: Vec::new(),
+                    ruby: Vec::new(),
+                });
+            }
             local_y = local_y + rule_height + rule.space_after;
 
             for line in colophon.lines() {
@@ -4450,6 +4733,44 @@ impl Builder<'_> {
             table: None,
         });
         Ok(())
+    }
+
+    /// Append a generated cover paragraph item at the running vertical cursor.
+    fn place_cover_item(&mut self, item: FlowItem, blocks: &mut Vec<PlacedBlock>, y: &mut Width) {
+        *y = *y + item.before.width;
+        for mut block in item.blocks {
+            block.y = block.y + *y;
+            blocks.push(block);
+        }
+        *y = *y + item.height + item.after.width;
+    }
+
+    /// Draw one of the two cover rules around the title block.
+    fn push_cover_rule(&mut self, style: StyleId, blocks: &mut Vec<PlacedBlock>, y: &mut Width) {
+        let computed = self.computed(style);
+        let thickness = computed
+            .rule_width
+            .unwrap_or_else(|| Width::from_em_frac(1, 32));
+        *y = *y + computed.space_before;
+        let node = self.generated_id();
+        blocks.push(PlacedBlock {
+            node,
+            kind: BoxKind::Rule,
+            style,
+            x: Width::ZERO,
+            y: *y,
+            width: self.content_width,
+            height: thickness,
+            lines: Vec::new(),
+            marks: Vec::new(),
+            line_offset: 0,
+            lines_total: 0,
+            stage: FallbackStage::Normal,
+            math: None,
+            inline_math: Vec::new(),
+            ruby: Vec::new(),
+        });
+        *y = *y + thickness + computed.space_after;
     }
 
     /// A fresh synthetic node id for generated content.
@@ -5918,9 +6239,13 @@ fn apply_punctuation_spacing(
         if !left_punct && !right_punct {
             continue;
         }
-        if matches!(left.kind, AtomKind::InlineObject | AtomKind::Ruby)
-            || matches!(right.kind, AtomKind::InlineObject | AtomKind::Ruby)
-        {
+        if matches!(
+            left.kind,
+            AtomKind::InlineObject | AtomKind::Gap | AtomKind::Ruby
+        ) || matches!(
+            right.kind,
+            AtomKind::InlineObject | AtomKind::Gap | AtomKind::Ruby
+        ) {
             continue;
         }
         let left_char = left.text.chars().next().unwrap_or('\0');

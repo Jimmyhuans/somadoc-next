@@ -10,7 +10,9 @@ use gloo_timers::future::TimeoutFuture;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use soma_studio_core::SourceFormat;
+use soma_studio_core::{highlight_source, EditorSpan, SourceFormat};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
 
 use crate::diagnostics::{self, Diagnostic, Origin};
 use crate::state::{self, use_studio, Mode, Studio};
@@ -49,6 +51,10 @@ pub fn SourcePane() -> impl IntoView {
             .into_iter()
             .filter(|diagnostic| diagnostic.start < diagnostic.end)
             .collect::<Vec<_>>()
+    });
+    let syntax = Memo::new(move |_| {
+        let source = studio.source.get();
+        highlight_source(&source, active_format())
     });
 
     // Keep the DOM value in sync with programmatic changes (tab switch, file
@@ -147,9 +153,15 @@ pub fn SourcePane() -> impl IntoView {
     Effect::new(move |_| {
         let _ = studio.source.get();
         let _ = diagnostics.get();
-        if let (Some(input), Some(mirror)) = (textarea.get(), mirror.get()) {
-            mirror.set_scroll_top(input.scroll_top());
-        }
+        sync_scroll(textarea, mirror);
+        // The mirror's height changes after its children are patched. Copy the
+        // textarea's scroll again on the next frame so a trailing empty line
+        // cannot leave the overlay one line out of step with the caret.
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let callback = Closure::once_into_js(move || sync_scroll(textarea, mirror));
+        let _ = window.request_animation_frame(callback.unchecked_ref());
     });
 
     let visible =
@@ -226,15 +238,18 @@ pub fn SourcePane() -> impl IntoView {
                         </div>
                         <div class="editor-wrap">
                             {move || {
-                                let spans = highlights.get();
-                                if spans.is_empty() {
-                                    return view! { <div class="source-mirror" style="display:none"></div> }.into_any();
-                                }
+                                let spans = syntax.get();
+                                let marks = highlights.get();
                                 let source = studio.source.get();
-                                let pieces = highlight_pieces(&source, &spans);
+                                let trailing_break = source.is_empty() || source.ends_with('\n');
+                                let pieces = highlight_pieces(&source, &spans, &marks);
                                 view! {
                                     <div class="source-mirror" node_ref=mirror aria-hidden="true">
                                         {pieces.into_iter().collect_view()}
+                                        // A block drops the line box of an empty body or a
+                                        // trailing newline; a textarea keeps it. The extra break
+                                        // restores that line so both layers agree on height.
+                                        {trailing_break.then(|| view! { <br/> })}
                                     </div>
                                 }.into_any()
                             }}
@@ -251,11 +266,7 @@ pub fn SourcePane() -> impl IntoView {
                                 on:keyup=move |_| update_cursor()
                                 on:click=move |_| update_cursor()
                                 on:select=move |_| update_cursor()
-                                on:scroll=move |_| {
-                                    if let (Some(input), Some(mirror)) = (textarea.get(), mirror.get()) {
-                                        mirror.set_scroll_top(input.scroll_top());
-                                    }
-                                }
+                                on:scroll=move |_| sync_scroll(textarea, mirror)
                                 on:compositionstart=move |_| {
                                     composing.set(true);
                                     input_seq.update(|seq| *seq += 1);
@@ -270,6 +281,12 @@ pub fn SourcePane() -> impl IntoView {
                 }}
             </div>
         </section>
+    }
+}
+
+fn sync_scroll(textarea: NodeRef<html::Textarea>, mirror: NodeRef<html::Div>) {
+    if let (Some(input), Some(mirror)) = (textarea.get(), mirror.get()) {
+        mirror.set_scroll_top(input.scroll_top());
     }
 }
 
@@ -291,39 +308,58 @@ fn reveal_diagnostic(studio: Studio, textarea: NodeRef<html::Textarea>, diagnost
     }
 }
 
-/// Split the source into plain text and wavy-underline spans. Overlaps are
-/// merged so the mirror never nests decorations.
-fn highlight_pieces(source: &str, diagnostics: &[Diagnostic]) -> Vec<leptos::prelude::AnyView> {
-    let mut ranges = diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.start < diagnostic.end)
-        .map(|diagnostic| {
-            (
-                diagnostic.start.min(source.len()),
-                diagnostic.end.min(source.len()),
-            )
-        })
-        .collect::<Vec<_>>();
-    ranges.sort_unstable();
+/// Split the source into styled spans. Syntax classes come from the shared
+/// editor scanner; diagnostics add their wavy underline on the same run so
+/// the mirror never nests decorations and never changes text metrics.
+fn highlight_pieces(
+    source: &str,
+    spans: &[EditorSpan],
+    diagnostics: &[Diagnostic],
+) -> Vec<leptos::prelude::AnyView> {
+    let length = source.len();
+    let mut bounds = vec![0usize, length];
+    for span in spans {
+        bounds.push(span.start.min(length));
+        bounds.push(span.end.min(length));
+    }
+    for diagnostic in diagnostics {
+        if diagnostic.start < diagnostic.end {
+            bounds.push(diagnostic.start.min(length));
+            bounds.push(diagnostic.end.min(length));
+        }
+    }
+    bounds.sort_unstable();
+    bounds.dedup();
 
     let mut pieces = Vec::new();
-    let mut cursor = 0;
-    for (start, end) in ranges {
-        if start >= end || end <= cursor {
+    let mut span_index = 0usize;
+    for pair in bounds.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+        if start >= end {
             continue;
         }
-        let start = start.max(cursor);
-        if start > cursor {
-            pieces.push(view! { {source[cursor..start].to_string()} }.into_any());
+        while span_index < spans.len() && spans[span_index].end <= start {
+            span_index += 1;
         }
-        pieces.push(
-            view! { <span class="source-diag-underline">{source[start..end].to_string()}</span> }
-                .into_any(),
-        );
-        cursor = end;
-    }
-    if cursor < source.len() {
-        pieces.push(view! { {source[cursor..].to_string()} }.into_any());
+        let mut classes: Vec<&'static str> = Vec::new();
+        if let Some(span) = spans.get(span_index) {
+            if span.start <= start && start < span.end {
+                classes.push(span.class.css());
+            }
+        }
+        if diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.start < end && diagnostic.end > start)
+        {
+            classes.push("source-diag-underline");
+        }
+        let text = source[start..end].to_string();
+        if classes.is_empty() {
+            pieces.push(view! { {text} }.into_any());
+        } else {
+            let class = classes.join(" ");
+            pieces.push(view! { <span class=class>{text}</span> }.into_any());
+        }
     }
     pieces
 }

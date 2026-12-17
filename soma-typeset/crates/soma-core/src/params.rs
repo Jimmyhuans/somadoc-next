@@ -196,16 +196,27 @@ impl ParamSet {
         params
     }
 
-    /// The proposal preset: `book-v1` with a five-character short-tail
-    /// threshold and a doubled charge. A proposal's last line should reach
-    /// into the measure; a 4–5 character tail is a visible orphan even though
-    /// a book would tolerate it. The Studio uses this preset; the command line
-    /// keeps `latex-v1` (ADR-0115).
+    /// The original proposal preset: `book-v1` with an 8em short-tail
+    /// threshold and a 2M charge. Kept for comparison and pinned documents;
+    /// the Studio now defaults to `proposal-v2` (ADR-0162).
     pub fn proposal_v1() -> Self {
         let mut params = Self::book_v1();
         params.preset = PresetId("proposal-v1");
         params.break_params.costs.short_last_threshold = Width::from_em(8);
         params.break_params.costs.short_last_scale = Weight(2_000_000);
+        params
+    }
+
+    /// The proposal preset v2: the same tolerance and 8em tail window as
+    /// `proposal-v1`, but the short-tail charge is balanced
+    /// against the line and CJK word prices (ADR-0162). At 1_500 an empty
+    /// 8em tail costs 1_500 and one missing em costs 187.5 — below the 250
+    /// cost of breaking a common CJK word — so natural word boundaries and
+    /// full justified lines win over buying one character of tail.
+    pub fn proposal_v2() -> Self {
+        let mut params = Self::proposal_v1();
+        params.preset = PresetId("proposal-v2");
+        params.break_params.costs.short_last_scale = Weight(1_500);
         params
     }
 
@@ -519,6 +530,22 @@ mod tests {
         assert_eq!(proposal.break_params.tolerance, book.break_params.tolerance);
         proposal.validate().expect("proposal-v1 must be valid");
         assert_ne!(proposal.param_hash(), book.param_hash());
+    }
+
+    #[test]
+    fn proposal_v2_balances_the_tail_cost_with_word_prices() {
+        let v1 = ParamSet::proposal_v1();
+        let v2 = ParamSet::proposal_v2();
+        assert_eq!(v2.preset.0, "proposal-v2");
+        assert_eq!(
+            v2.break_params.costs.short_last_threshold,
+            Width::from_em(8)
+        );
+        assert_eq!(v2.break_params.costs.short_last_scale, Weight(1_500));
+        assert_eq!(v2.break_params.tolerance, v1.break_params.tolerance);
+        assert_eq!(v2.break_params.costs.line, v1.break_params.costs.line);
+        assert_ne!(v2.param_hash(), v1.param_hash());
+        v2.validate().expect("proposal-v2 must be valid");
     }
 
     #[test]

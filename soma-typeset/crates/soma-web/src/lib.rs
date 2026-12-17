@@ -370,6 +370,7 @@ pub unsafe extern "C" fn soma_para_dump(handle: u32, out: *mut u32, cap: u32) ->
                 soma_core::AtomKind::InlineObject => 3,
                 soma_core::AtomKind::Ruby => 4,
                 soma_core::AtomKind::Other => 5,
+                soma_core::AtomKind::Gap => 6,
             };
             let class = match atom.class {
                 soma_core::PunctClass::None => 0u32,

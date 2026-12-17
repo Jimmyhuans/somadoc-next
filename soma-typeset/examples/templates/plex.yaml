@@ -13,16 +13,23 @@
 #
 # Build with: scripts/plex.sh
 name: soma-plex
-version: 3
+version: 4
 
 page:
   size: A4
-  # geometry{top=1in, inner=1in, outer=1in, bottom=1in}; the 1.5cm headsep
-  # leaves the header band empty in the reference, so no header is drawn here.
+  # geometry{top=1in, inner=1in, outer=1in, bottom=1in}; the running head and
+  # page/total folio carry the title and pagination context on continuation
+  # pages without changing the 25.4 mm content box.
   margin: 25.4mm
-  header: 0mm
+  header: 8mm
+  header-text: running-title
+  header-rule-width: 0.3pt
+  header-rule-color: "#c8c8c8"
+  # An H1 that opens a page uses the `opening` master below, which drops the
+  # running head so a title or chapter opener is not duplicated.
+  start-master: opening
   footer: 8mm
-  folio: "{page}"
+  folio: "{page} / {pages}"
   # The reference numbers the title page as page 1 and continues from there.
   front-matter: continuous
 
@@ -48,6 +55,11 @@ masters:
   - name: cover
     header: 0
     footer: 0
+  # A section-opening page drops the running head; the folio stays.
+  - name: opening
+    header: 0
+    footer: 8mm
+    folio: "{page} / {pages}"
 
 # booktabs: toprule, midrule below the header, bottomrule; no vertical rules.
 table:
@@ -427,6 +439,25 @@ styles:
       color: "#333333"
       space-before: 0pt
       space-after: 14pt
+
+  # Running head (top of the page, inside the top margin) and folio.
+  - selector:
+      element: runningHead
+    declarations:
+      font-size: 8pt
+      line-height: 1.2
+      letter-spacing: 0.04em
+      color: "#666666"
+      align: left
+
+  - selector:
+      element: folio
+    declarations:
+      font-size: 8.5pt
+      line-height: 1.2
+      letter-spacing: 0.04em
+      color: "#555555"
+      align: center
 
   - selector:
       element: toc

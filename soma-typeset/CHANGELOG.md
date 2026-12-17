@@ -2,6 +2,24 @@
 
 ## Unreleased — 2026-12-12
 
+- The CLI, automation and Studio now share one default engine, `proposal-v2`
+  (ADR-0162): it keeps `proposal-v1`'s 1.5 tolerance and 8em short-tail
+  window, but lowers `short_last_scale` from 2,000,000 to 1,500. The old
+  charge was ~1,000× the CJK word-break price, so the DP split `同一份` and
+  `服务器` and left justified lines ragged just to add one character to the
+  last line. `welcome.md` now breaks at natural word boundaries with full
+  right edges. `--engine` / `preset: latex-v1`, `book-v1` and `proposal-v1`
+  remain selectable and unchanged.
+
+- The default Plex template is now v4 and gives multi-page documents a quiet
+  running header and page context: continuation pages carry the H1 running
+  title in an 8 mm header band with a 0.3 pt `#c8c8c8` rule, the footer reads
+  `{page} / {pages}` in 8.5 pt muted type, and a new `opening` master (selected
+  with `start-master`) hides the header on pages opened by an H1 so a title or
+  chapter opener is not duplicated (ADR-0161). The 25.4 mm content box, type
+  scale and paragraph rhythm are unchanged; `capabilities.md` (2),
+  `welcome.md` (2) and `full.tex` (9) keep their page counts.
+
 - Script baseline drops use the TeXbook symbol-font values 386‰/50‰
   (`MathStyle::sup_drop`/`sub_drop`) instead of the face's `MATH`
   `SuperscriptBaselineDropMax`/`SubscriptBaselineDropMin` (ADR-0160). A

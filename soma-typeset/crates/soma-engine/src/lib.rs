@@ -194,6 +194,7 @@ impl EngineConfig {
             "publish-v1" => ParamSet::publish_v1(),
             "book-v1" => ParamSet::book_v1(),
             "proposal-v1" => ParamSet::proposal_v1(),
+            "proposal-v2" => ParamSet::proposal_v2(),
             "rhythm-v1" => ParamSet::rhythm_v1(),
             "latex-v1" => ParamSet::latex_v1(),
             _ => return Err(EngineError::new(1, 1, "preset", "unknown preset")),

@@ -412,6 +412,12 @@ IBM Plex Sans SC 正文 10pt / 1.5 行高 / 0.03em 字距、零首行缩进 + 14
 索引，以及教科书式带行号、无底色的代码块与 mdBook Rust 语法配色。它也是 CLI 的
 **内置默认模板**（ADR-0088）；旧默认已归档为 `examples/templates/latex-article.yaml`。
 
+模板版本 4 补上了多页技术备忘录的运行上下文：`header: 8mm` 显示运行标题
+（`running-title`），页眉下一条 0.3pt 浅灰发丝线；页脚使用 `{page} / {pages}`，
+`runningHead` 为 8pt 灰色左对齐，`folio` 为 8.5pt 灰色居中。`start-master: opening`
+让以一级标题开篇的页面（标题页、章节起始页）隐去页眉，只保留页脚，避免页眉
+重复大标题；正文版心、字阶和段距不变（ADR-0161）。
+
 模板版本 3 面向提案文档做了一轮整体收尾：单元格 1.45 行高 + 0.15em 上下留白，
 并把 `letter-spacing` 归零（正文的 0.03em 不进入表格，否则能力表会涨到三页）；
 表头行由 `Row::new` 写入 `role: header`，模板用 `row` selector 加粗；GFM 的
@@ -438,9 +444,9 @@ colophon 用 `cover.colophon: bottom` 固定在版心底；版权块是居中发
 `SOMA_PLEX_REGULAR` / `SOMA_PLEX_BOLD` / `SOMA_PLEX_MONO` 指向 Noto Sans CJK
 或 Source Han，并用同一组 `--face` 参数重生度量表即可；`scripts/noto.sh`
 就是这份替换的现成示例（输出 `examples/templates/out/noto.pdf`）。Noto 的
-覆盖与许可见 `docs/fonts.md`。Plex 默认 `header: 0`；要打开运行页眉，把
-`page.header` 设为 `8mm`、`header-text: running-title`（或定义一个只在该章
-使用的 master）即可，不需要改引擎。脚本排出：
+覆盖与许可见 `docs/fonts.md`。Plex 默认在非开篇页显示运行页眉与 `当前页 / 总页数`
+页脚；模板仍可通过 `page.header`、`header-text`、`header-rule-width`、`masters`
+和 `start-master` 调整或关闭页眉，不需要改引擎。脚本排出：
 
 - `examples/templates/out/plex.pdf`：`examples/book/full.tex` 的全能力样张；
 - `examples/templates/out/code.pdf`：`examples/templates/code.md` 的

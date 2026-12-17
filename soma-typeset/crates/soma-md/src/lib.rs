@@ -33,6 +33,7 @@ pub mod capabilities;
 
 mod embedded;
 
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -46,7 +47,7 @@ use soma_doc::inline::{
     Container, FootnoteRef, Image, IndexRef, Inline, LineBreak, LineBreakKind, Link, MathInline,
     RawInline, Ruby,
 };
-use soma_doc::meta::{Author, CoverData, Date, DocumentMeta, ImageRef};
+use soma_doc::meta::{Author, CoverData, Date, DocumentMeta, ImageRef, MetaField};
 use soma_doc::node::NodeMeta;
 use soma_doc::raw::{RawCapability, RawContent};
 use soma_doc::CellAlign;
@@ -131,10 +132,42 @@ fn split_front_matter(source: &str) -> (DocumentMeta, &str) {
                     .filter(|word| !word.is_empty())
                     .collect();
             }
+            "cover-label" | "cover-label-text" => {
+                cover.fields.push(MetaField::new("cover-label", value));
+            }
+            "logo" | "cover-logo" => {
+                cover.logo = Some(ImageRef::new(value));
+            }
+            "field" | "cover-field" => {
+                if let Some((label, field_value)) = value.split_once('=') {
+                    let label = label.trim();
+                    let field_value = field_value.trim();
+                    if !label.is_empty() {
+                        cover.fields.push(MetaField::new(label, field_value));
+                    }
+                }
+            }
+            "colophon" => {
+                if let Some(existing) = cover
+                    .fields
+                    .iter_mut()
+                    .find(|field| field.key == "colophon")
+                {
+                    existing.value.push('\n');
+                    existing.value.push_str(value);
+                } else {
+                    cover.fields.push(MetaField::new("colophon", value));
+                }
+            }
             _ => {}
         }
     }
-    if cover.title.is_some() || cover.subtitle.is_some() || !cover.authors.is_empty() {
+    if cover.title.is_some()
+        || cover.subtitle.is_some()
+        || !cover.authors.is_empty()
+        || cover.logo.is_some()
+        || !cover.fields.is_empty()
+    {
         meta.cover = Some(cover);
     }
     (meta, body)
@@ -1656,6 +1689,24 @@ fn parse_inline_html(text: &str, offset: u32, cursor: usize) -> Option<(Vec<Inli
             (!base.is_empty()).then_some(Inline::Ruby(Ruby::new(whole, base, annotation)))
         }
         "span" | "small" | "mark" | "cite" | "q" | "abbr" | "time" => {
+            if name == "span"
+                && tag
+                    .attr("class")
+                    .is_some_and(|classes| classes.split_whitespace().any(|class| class == "gap"))
+            {
+                if let Some(width) = tag.attr("data-width").map(decode_entities) {
+                    let width = width.trim();
+                    if is_em_length(width) {
+                        return Some((
+                            vec![Inline::Math(MathInline::new(
+                                whole,
+                                format!("\\hspace{{{width}}}"),
+                            ))],
+                            consumed,
+                        ));
+                    }
+                }
+            }
             return Some((children, consumed));
         }
         _ => return None,
@@ -1669,6 +1720,15 @@ fn html_container(
     inline: fn(Container) -> Inline,
 ) -> Option<Inline> {
     (!children.is_empty()).then(|| inline(Container::new(meta, children)))
+}
+
+/// `2`, `2.1em` or `.5em` — the width syntax accepted by `<span class="gap" data-width="…">`.
+fn is_em_length(text: &str) -> bool {
+    let text = text.strip_suffix("em").map(str::trim_end).unwrap_or(text);
+    !text.is_empty()
+        && text.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && text.chars().any(|c| c.is_ascii_digit())
+        && text.chars().filter(|&c| c == '.').count() <= 1
 }
 
 fn raw_block(kind: &str, value: &str, start: u32, end: u32) -> Block {

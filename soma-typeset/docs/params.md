@@ -351,8 +351,9 @@ Preset 是数据，不是算法分支：
 - `default-v1`：冻结的 K-P 参考（`tolerance = 3000`）。
 - `publish-v1`：**`soma.engine/1` 的默认 preset**（ADR-0023）：`default-v1` + `tolerance = 1500`，其余权重与回退完全相同；母语出版优先。
 - `book-v1`：`publish-v1` + `short_last_threshold = 3em`（ADR-0106）。中文书籍里两字末行按孤尾计费；自 ADR-0112 起段中孤字行也按同一项计费。样书 `examples/book/book.engine` 使用它。
-- `proposal-v1`：`book-v1` + `short_last_threshold = 8em`、`short_last_scale = 2_000_000`（ADR-0115）。提案的末行 5–8 个字也按孤尾计费，代价是 `book-v1` 的两倍；Studio 的内置默认（`examples/templates/proposal.engine`）使用它。
-- `latex-v1`：LaTeX article 的断行口径（ADR-0069，**CLI 内置默认**）：`default-v1` + `tolerance = 1260`（`\tolerance=200` 换算）+ `short_last_scale = 0`（短行项关闭：末行与孤字行都不罚）；其余权重与回退不变。
+- `proposal-v1`：`book-v1` + `short_last_threshold = 8em`、`short_last_scale = 2_000_000`（ADR-0115）。提案的末行 5–8 个字也按孤尾计费，代价是 `book-v1` 的两倍；保留用于对比与固定文档。
+- `proposal-v2`：与 `proposal-v1` 相同的 1.5 tolerance 与 8em 阈值，但把 `short_last_scale` 降到 1_500（ADR-0162）：空 8em 末行代价 1_500、缺 1em 只加 187.5，低于常用中文词内部断点的 250，DP 不再为多凑一个末行字而拆开“同一份”“服务器”或留下行尾空洞；Studio、CLI 与自动化共用这个内置默认（`examples/templates/proposal.engine`）。
+- `latex-v1`：LaTeX article 的断行口径（ADR-0069）：`default-v1` + `tolerance = 1260`（`\tolerance=200` 换算）+ `short_last_scale = 0`（短行项关闭：末行与孤字行都不罚）；其余权重与回退不变。显式 `--engine` / `preset: latex-v1` 仍可选它。
 - ~~更保守的 emergency~~：实测没有必要，回退阶梯保持 `default-v1`。
 - `mobile-v1`：更低 `max_lines`、更少 feature（延迟优先）。
 - `debug`：启用 trace、保留所有候选统计（不用于发布）。

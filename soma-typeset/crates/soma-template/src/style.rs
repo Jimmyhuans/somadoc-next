@@ -129,6 +129,8 @@ pub struct ComputedStyle {
     pub line_numbers: bool,
     /// Draw the code listing's top/bottom rules and the gutter rule.
     pub code_rules: bool,
+    /// Whether a table draws the template's rules; false is a borderless grid.
+    pub table_rules: bool,
 }
 
 impl ComputedStyle {
@@ -171,6 +173,7 @@ impl ComputedStyle {
             code_label: false,
             line_numbers: false,
             code_rules: false,
+            table_rules: true,
         }
     }
 
@@ -283,8 +286,14 @@ pub struct TableRules {
     pub outer_column_rule: Width,
     /// Solid or dashed.
     pub style: crate::template::RuleStyle,
-    /// Interned style carrying the rule color.
+    /// Interned style carrying the body rule color.
     pub style_id: StyleId,
+    /// Interned style carrying the header rule color.
+    pub header_style_id: StyleId,
+    /// Interned style carrying the outer rule color.
+    pub outer_style_id: StyleId,
+    /// Interned style whose color paints the header row background.
+    pub fill_style_id: Option<StyleId>,
 }
 
 impl TableRules {
@@ -305,6 +314,9 @@ pub struct ResolvedMaster {
     pub header_height: Width,
     pub footer_height: Width,
     pub header_text: Option<String>,
+    pub header_right: Option<String>,
+    pub header_rule: Width,
+    pub header_rule_style: StyleId,
     pub folio: Option<String>,
 }
 
@@ -317,6 +329,11 @@ pub struct CoverStyles {
     pub date: StyleId,
     pub colophon: StyleId,
     pub colophon_rule: StyleId,
+    pub label: StyleId,
+    pub logo: StyleId,
+    pub rule: StyleId,
+    pub field_label: StyleId,
+    pub field_value: StyleId,
 }
 
 /// The resolved style layer for one document.
@@ -379,6 +396,8 @@ pub struct StyledDoc {
     index_title_style: StyleId,
     /// Styles for the generated cover lines.
     cover_styles: CoverStyles,
+    /// Resolved width of the cover logo, when the template sets one.
+    cover_logo_width: Option<Width>,
     /// Master index for pages that begin a section.
     start_master: Option<usize>,
     /// Root font size in points. One em of `Width` equals this many points.
@@ -568,6 +587,11 @@ impl StyledDoc {
         self.cover_styles
     }
 
+    /// Resolved width of the cover logo, when the template sets one.
+    pub fn cover_logo_width(&self) -> Option<Width> {
+        self.cover_logo_width
+    }
+
     /// Master index for the first page of a section.
     pub fn start_master(&self) -> Option<usize> {
         self.start_master
@@ -696,12 +720,21 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         ));
     }
 
+    let header_rule_style = |resolver: &mut Resolver<'_>, color: Option<u32>| -> StyleId {
+        resolver.table.intern(ComputedStyle {
+            color: color.or(root.color),
+            ..root.clone()
+        })
+    };
     let mut masters = Vec::with_capacity(template.masters.len() + 1);
     masters.push(ResolvedMaster {
         name: String::from("default"),
         header_height: page.header_height,
         footer_height: page.footer_height,
         header_text: template.page.header_text.clone(),
+        header_right: template.page.header_right.clone(),
+        header_rule: template.page.header_rule.resolve(root.font_size, body_pt),
+        header_rule_style: header_rule_style(&mut resolver, template.page.header_rule_color),
         folio: template.page.folio.clone(),
     });
     for master in &template.masters {
@@ -728,6 +761,9 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
             header_height,
             footer_height,
             header_text: master.header_text.clone(),
+            header_right: master.header_right.clone(),
+            header_rule: master.header_rule.resolve(root.font_size, body_pt),
+            header_rule_style: header_rule_style(&mut resolver, master.header_rule_color),
             folio: master.folio.clone(),
         });
     }
@@ -750,6 +786,11 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         date: intern_element(&mut resolver, "coverDate", &root)?,
         colophon: intern_element(&mut resolver, "coverColophon", &root)?,
         colophon_rule: intern_element(&mut resolver, "coverColophonRule", &root)?,
+        label: intern_element(&mut resolver, "coverLabel", &root)?,
+        logo: intern_element(&mut resolver, "coverLogo", &root)?,
+        rule: intern_element(&mut resolver, "coverRule", &root)?,
+        field_label: intern_element(&mut resolver, "coverFieldLabel", &root)?,
+        field_value: intern_element(&mut resolver, "coverFieldValue", &root)?,
     };
     let toc_title_style = resolver.compute(
         "tocTitle",
@@ -813,6 +854,34 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         color: template.table.color.or(root.color),
         ..root.clone()
     });
+    let header_rule_style = resolver.table.intern(ComputedStyle {
+        color: template
+            .table
+            .header_rule_color
+            .or(template.table.color)
+            .or(root.color),
+        ..root.clone()
+    });
+    let outer_rule_style = resolver.table.intern(ComputedStyle {
+        color: template
+            .table
+            .outer_rule_color
+            .or(template.table.color)
+            .or(root.color),
+        ..root.clone()
+    });
+    let fill_style = template.table.header_fill.map(|color| {
+        resolver.table.intern(ComputedStyle {
+            color: Some(color),
+            ..root.clone()
+        })
+    });
+
+    let cover_logo_width = template
+        .cover
+        .as_ref()
+        .and_then(|cover| cover.logo_width)
+        .map(|length| length.resolve(root.font_size, body_pt));
 
     // The section-start master names a defined master; `default` means index 0.
     let start_master = match template.page.start_master.as_deref() {
@@ -861,6 +930,7 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         index_style,
         index_title_style,
         cover_styles,
+        cover_logo_width,
         table_rules: TableRules {
             rule: template.table.rule.resolve(root.font_size, body_pt),
             header_rule: template.table.header_rule.resolve(root.font_size, body_pt),
@@ -872,6 +942,9 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
                 .resolve(root.font_size, body_pt),
             style: template.table.style,
             style_id: rule_style,
+            header_style_id: header_rule_style,
+            outer_style_id: outer_rule_style,
+            fill_style_id: fill_style,
         },
         table_width: template.table.width,
         figure: template.figure,
@@ -1190,7 +1263,7 @@ impl Resolver<'_> {
 
 /// Fixed application order: `font-size` first, then `line-height`, then the
 /// remaining properties. This makes the result independent of YAML key order.
-const PROPERTY_ORDER: [Property; 35] = [
+const PROPERTY_ORDER: [Property; 36] = [
     Property::FontSize,
     Property::LineHeight,
     Property::FirstIndent,
@@ -1226,6 +1299,7 @@ const PROPERTY_ORDER: [Property; 35] = [
     Property::CodeLabel,
     Property::LineNumbers,
     Property::CodeRules,
+    Property::TableRules,
 ];
 
 fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, body_pt: Rational) {
@@ -1306,6 +1380,7 @@ fn apply(style: &mut ComputedStyle, property: Property, value: &PropertyValue, b
         (Property::CodeLabel, PropertyValue::Bool(flag)) => style.code_label = *flag,
         (Property::LineNumbers, PropertyValue::Bool(flag)) => style.line_numbers = *flag,
         (Property::CodeRules, PropertyValue::Bool(flag)) => style.code_rules = *flag,
+        (Property::TableRules, PropertyValue::Bool(flag)) => style.table_rules = *flag,
         _ => {}
     }
 }

@@ -1249,6 +1249,13 @@ impl Parser {
                         "negthinspace" => nodes.push(Node::Space(-167)),
                         "quad" => nodes.push(Node::Space(1000)),
                         "qquad" => nodes.push(Node::Space(2000)),
+                        "hspace" | "kern" => {
+                            let raw = self.read_raw_group()?;
+                            let amount = parse_em_length(&raw).ok_or_else(|| {
+                                MathError::UnsupportedCommand(format!("{command}{{{raw}}}"))
+                            })?;
+                            nodes.push(Node::Space(amount));
+                        }
                         "overbrace" | "underbrace" => {
                             let body = self.parse_group()?;
                             nodes.push(Node::Brace {
@@ -1624,6 +1631,44 @@ fn parse_body(source: &str) -> Result<Vec<Node>, MathError> {
         pos: 0,
     };
     parser.parse_list(false)
+}
+
+/// Parse a simple em length (`2`, `2.1em`, `-0.5em`) to math permille.
+fn parse_em_length(raw: &str) -> Option<i32> {
+    let mut text = raw.trim();
+    if let Some(rest) = text.strip_suffix("em") {
+        text = rest.trim_end();
+    }
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    let (whole, fraction) = match digits.split_once('.') {
+        Some((whole, fraction)) => (whole, fraction),
+        None => (digits, ""),
+    };
+    if whole.is_empty() && fraction.is_empty() {
+        return None;
+    }
+    if !whole.chars().all(|c| c.is_ascii_digit()) || !fraction.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let whole: i32 = if whole.is_empty() {
+        0
+    } else {
+        whole.parse().ok()?
+    };
+    let mut millis = 0i32;
+    let mut scale = 100i32;
+    for ch in fraction.chars().take(3) {
+        millis += i32::from(ch as u8 - b'0') * scale;
+        scale /= 10;
+    }
+    let value = whole.checked_mul(1000)?.checked_add(millis)?;
+    Some(if negative { -value } else { value })
 }
 
 /// Compile the body of `\text{...}`: literal runs stay text, `$...$` splices in

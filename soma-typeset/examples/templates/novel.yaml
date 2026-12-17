@@ -30,12 +30,26 @@ numbering:
 
 # Booktabs' three rules, like the proposal template.
 table:
+  # booktabs' three rules, like the proposal template.
   width: natural
   rule-width: 0
   header-rule-width: 0.6pt
   outer-rule-width: 0.8pt
   column-rule-width: 0
   outer-column-rule-width: 0
+
+# The same mdBook palette as Plex: a serif reading template still gets
+# highlighted code when a document includes a listing (ADR-0091).
+syntax:
+  comment: "#575757"
+  keyword: "#9d00ec"
+  string: "#008200"
+  number: "#b21e00"
+  type: "#b21e00"
+  function: "#0030f2"
+  variable: "#d70025"
+  meta: "#b21e00"
+  literal: "#b21e00"
 
 styles:
   - selector:

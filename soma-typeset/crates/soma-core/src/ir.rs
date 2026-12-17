@@ -45,6 +45,10 @@ pub enum AtomKind {
     DigitRun,
     /// A replaced inline object. MVP keeps it unbreakable.
     InlineObject,
+    /// A fixed-width blank that measures like an object but carries no glyph:
+    /// it does not trigger CJK/Latin spacing on either side and no line break
+    /// is allowed at its edges.
+    Gap,
     /// A ruby base: the characters an annotation sits over. One atom, so the
     /// annotation can never be separated from what it annotates.
     Ruby,

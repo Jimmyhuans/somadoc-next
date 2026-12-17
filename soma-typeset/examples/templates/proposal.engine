@@ -1,7 +1,9 @@
-# The Studio's default engine: the proposal preset.
+# The Studio's default engine: the proposal preset v2.
 #
-# `proposal-v1` is `book-v1` with a five-character short-tail threshold and a
-# doubled charge, so a 5–8 character last line is treated as an orphan. The
-# command line keeps `latex-v1` for LaTeX compatibility (ADR-0069).
+# `proposal-v2` keeps `proposal-v1`'s 8em tail window and tolerance, but scales
+# the short-tail charge to the line and CJK word budget (ADR-0162): short tails
+# are still discouraged without splitting words or leaving justified lines
+# ragged to buy one character. This is the CLI and Studio default; `latex-v1`
+# remains selectable with --engine for LaTeX compatibility (ADR-0069).
 schema: soma.engine/1
-preset: proposal-v1
+preset: proposal-v2

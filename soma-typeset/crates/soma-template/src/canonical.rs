@@ -98,6 +98,19 @@ fn write_template(out: &mut impl Write, template: &Template) -> fmt::Result {
     write_length_object(out, template.page.footer)?;
     out.write_str(",\"headerText\":")?;
     write_opt_string(out, template.page.header_text.as_deref())?;
+    if let Some(right) = template.page.header_right.as_deref() {
+        out.write_str(",\"headerRight\":")?;
+        write_string(out, right)?;
+    }
+    if template.page.header_rule.value != Rational::ZERO {
+        out.write_str(",\"headerRuleWidth\":")?;
+        write_length_object(out, template.page.header_rule)?;
+    }
+    if let Some(color) = template.page.header_rule_color {
+        out.write_str(",\"headerRuleColor\":\"")?;
+        write_color(out, Some(color))?;
+        out.write_char('"')?;
+    }
     out.write_str(",\"folio\":")?;
     write_opt_string(out, template.page.folio.as_deref())?;
     out.write_str(",\"startMaster\":")?;
@@ -141,7 +154,18 @@ fn write_template(out: &mut impl Write, template: &Template) -> fmt::Result {
             write_opt_string(out, cover.master.as_deref())?;
             out.write_str(",\"colophon\":\"")?;
             out.write_str(cover.colophon.as_str())?;
-            out.write_str("\"}")?;
+            out.write_char('"')?;
+            if let Some(width) = cover.logo_width {
+                out.write_str(",\"logoWidth\":")?;
+                write_length_object(out, width)?;
+            }
+            if cover.fields_columns != 1 {
+                write!(out, ",\"fieldsColumns\":{}", cover.fields_columns)?;
+            }
+            if cover.rules {
+                out.write_str(",\"rules\":true")?;
+            }
+            out.write_char('}')?;
         }
         None => out.write_str("null")?,
     }
@@ -167,6 +191,21 @@ fn write_template(out: &mut impl Write, template: &Template) -> fmt::Result {
             out.write_char('"')?;
         }
         None => out.write_str("null")?,
+    }
+    if let Some(color) = template.table.header_rule_color {
+        out.write_str(",\"headerRuleColor\":\"")?;
+        write_color(out, Some(color))?;
+        out.write_char('"')?;
+    }
+    if let Some(color) = template.table.outer_rule_color {
+        out.write_str(",\"outerRuleColor\":\"")?;
+        write_color(out, Some(color))?;
+        out.write_char('"')?;
+    }
+    if let Some(color) = template.table.header_fill {
+        out.write_str(",\"headerFill\":\"")?;
+        write_color(out, Some(color))?;
+        out.write_char('"')?;
     }
     // Keep the key out of the canonical form for the default so templates
     // that do not opt in keep their historical bytes.
@@ -221,6 +260,19 @@ fn write_template(out: &mut impl Write, template: &Template) -> fmt::Result {
         write_length_object(out, master.footer)?;
         out.write_str(",\"headerText\":")?;
         write_opt_string(out, master.header_text.as_deref())?;
+        if let Some(right) = master.header_right.as_deref() {
+            out.write_str(",\"headerRight\":")?;
+            write_string(out, right)?;
+        }
+        if master.header_rule.value != Rational::ZERO {
+            out.write_str(",\"headerRuleWidth\":")?;
+            write_length_object(out, master.header_rule)?;
+        }
+        if let Some(color) = master.header_rule_color {
+            out.write_str(",\"headerRuleColor\":\"")?;
+            write_color(out, Some(color))?;
+            out.write_char('"')?;
+        }
         out.write_str(",\"folio\":")?;
         write_opt_string(out, master.folio.as_deref())?;
         out.write_char('}')?;
@@ -449,7 +501,18 @@ fn write_style(out: &mut impl Write, styled: &StyledDoc) -> fmt::Result {
             write_opt_string(out, cover.master.as_deref())?;
             out.write_str(",\"colophon\":\"")?;
             out.write_str(cover.colophon.as_str())?;
-            out.write_str("\"}")?;
+            out.write_char('"')?;
+            if let Some(width) = cover.logo_width {
+                out.write_str(",\"logoWidth\":")?;
+                write_length_object(out, width)?;
+            }
+            if cover.fields_columns != 1 {
+                write!(out, ",\"fieldsColumns\":{}", cover.fields_columns)?;
+            }
+            if cover.rules {
+                out.write_str(",\"rules\":true")?;
+            }
+            out.write_char('}')?;
         }
         None => out.write_str("null")?,
     }
@@ -466,6 +529,13 @@ fn write_style(out: &mut impl Write, styled: &StyledDoc) -> fmt::Result {
         write!(out, ",\"footerHeight\":{}", master.footer_height.0)?;
         out.write_str(",\"headerText\":")?;
         write_opt_string(out, master.header_text.as_deref())?;
+        if let Some(right) = master.header_right.as_deref() {
+            out.write_str(",\"headerRight\":")?;
+            write_string(out, right)?;
+        }
+        if master.header_rule.0 != 0 {
+            write!(out, ",\"headerRuleWidth\":{}", master.header_rule.0)?;
+        }
         out.write_str(",\"folio\":")?;
         write_opt_string(out, master.folio.as_deref())?;
         out.write_char('}')?;
@@ -542,6 +612,9 @@ fn write_computed_style(out: &mut impl Write, style: &ComputedStyle) -> fmt::Res
     write!(out, ",\"smallCaps\":{}", style.small_caps)?;
     write!(out, ",\"keepWithNext\":{}", style.keep_with_next)?;
     write!(out, ",\"pageBreakBefore\":{}", style.page_break_before)?;
+    if !style.table_rules {
+        out.write_str(",\"tableRules\":false")?;
+    }
     if let Some(background) = style.background {
         out.write_str(",\"background\":\"")?;
         write_color(out, Some(background))?;

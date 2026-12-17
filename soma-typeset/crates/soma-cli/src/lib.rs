@@ -68,7 +68,7 @@ usage:
               a directory (batch) or '-' (stdin)
   --from      source format for '-', or to override a file extension
   --template  pure-YAML template; omitted uses the built-in Plex design
-  --engine    soma.engine/1 configuration; omitted uses latex-v1
+  --engine    soma.engine/1 configuration; omitted uses proposal-v2
   --format    html (default), svg, json (canonical page result), or pdf
   --metrics   soma.metrics table; omitted uses the embedded table.
               Generate one with tools/metrics-gen to match a PDF font.
@@ -924,11 +924,12 @@ pub(crate) fn pipeline(options: &Options) -> Result<Pipeline, String> {
             let config = EngineConfig::parse(&source).map_err(|error| error.to_string())?;
             (config.break_config(), config.vertical())
         }
-        // The CLI default follows LaTeX article: `\tolerance=200` (badness),
-        // no `\emergencystretch`, and a ragged last line. An explicit
-        // `--engine` file still selects its own preset.
+        // One default for CLI, automation and the Studio: proposal-v2 keeps
+        // the 8em tail window without its charge overriding natural CJK word
+        // breaks (ADR-0162). An explicit `--engine` still selects its own
+        // preset, including `latex-v1` for LaTeX compatibility (ADR-0069).
         None => (
-            BreakConfig::from_params(soma_core::ParamSet::latex_v1()),
+            BreakConfig::from_params(soma_core::ParamSet::proposal_v2()),
             VerticalParams::default_v1(),
         ),
     };
@@ -1076,6 +1077,11 @@ pub(crate) fn enrich_image_sizes(document: &mut Document, base: &Path, scope: &I
     enrich_blocks(&mut document.blocks, base, scope);
     for footnote in &mut document.footnotes {
         enrich_blocks(&mut footnote.blocks, base, scope);
+    }
+    if let Some(cover) = document.meta.cover.as_mut() {
+        if let Some(logo) = cover.logo.as_mut() {
+            enrich_image(logo, base, scope);
+        }
     }
 }
 
@@ -1355,7 +1361,13 @@ pub(crate) fn pages_have_math(pages: &soma_layout::PagedLayout) -> bool {
         .pages
         .iter()
         .flat_map(|page| page.blocks.iter())
-        .any(|block| block.math.is_some() || !block.inline_math.is_empty())
+        .any(|block| {
+            block.math.is_some()
+                || block
+                    .inline_math
+                    .iter()
+                    .any(|inline| !inline.math.items.is_empty() || !inline.math.rules.is_empty())
+        })
 }
 
 fn installed_math_face(table: &MetricsTable) -> Option<(PdfFont, &'static str)> {

@@ -13,6 +13,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+mod editor;
+pub use editor::{highlight_source, EditorClass, EditorSpan};
+
 use serde::{Deserialize, Serialize};
 
 use soma_core::{BreakConfig, ParamSet, StyleId, VerticalParams, Width};
@@ -396,11 +399,11 @@ pub fn build(parsed: ParsedDocument, options: BuildOptions<'_>) -> Result<Build,
             (config.break_config(), config.vertical())
         }
         // The Studio is the Chinese-first proposal workbench: its fallback
-        // preset charges a short last line up to five characters at twice the
-        // book rate, so a 4–5 character tail does not survive (ADR-0115). The
-        // command line keeps `latex-v1` (ADR-0069).
+        // preset keeps the 8em tail window but balances its charge against
+        // line and CJK word prices, so natural word boundaries win (ADR-0162).
+        // The CLI and automation use the same default.
         None => (
-            BreakConfig::from_params(ParamSet::proposal_v1()),
+            BreakConfig::from_params(ParamSet::proposal_v2()),
             VerticalParams::default_v1(),
         ),
     };
@@ -866,8 +869,8 @@ styles:
 
     #[test]
     fn the_studio_defaults_to_the_proposal_preset() {
-        // ADR-0115: the Studio is the Chinese-first proposal workbench, so its
-        // fallback is `proposal-v1`; only the command line keeps `latex-v1`
+        // ADR-0162: the Studio, CLI and automation share `proposal-v2` as the
+        // default; `latex-v1` remains available as an explicit preset
         // (ADR-0069).
         let parsed =
             parse_document(SourceFormat::Markdown, "中文段落。".as_bytes()).expect("parse");
@@ -881,14 +884,14 @@ styles:
             },
         )
         .expect("build");
-        assert_eq!(build.params.preset.0, "proposal-v1");
+        assert_eq!(build.params.preset.0, "proposal-v2");
         assert_eq!(
             build.params.break_params.costs.short_last_threshold,
             Width::from_em(8)
         );
         assert_eq!(
             build.params.break_params.costs.short_last_scale,
-            soma_core::Weight(2_000_000)
+            soma_core::Weight(1_500)
         );
         assert_eq!(
             build.params.break_params.tolerance,

@@ -33,7 +33,7 @@ the old one.
   "open": true,
   "source": {"kind": "file", "name": "doc.md", "format": "md"},
   "template": "default",
-  "engine": "latex-v1",
+  "engine": "proposal-v2",
   "metrics": null,
   "hyphenation": null,
   "document": {

@@ -334,7 +334,7 @@ fn help_lists_the_commands() {
     assert!(stdout.contains("soma check"));
     assert!(stdout.contains("--from"));
     assert!(stdout.contains("--stats"));
-    assert!(stdout.contains("latex-v1"));
+    assert!(stdout.contains("proposal-v2"));
     assert!(stdout.contains("stdin"));
     assert!(stdout.contains("directory"));
     assert!(

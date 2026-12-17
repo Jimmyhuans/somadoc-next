@@ -447,6 +447,9 @@ pub enum SpanKind {
     Code,
     /// One unbreakable atom (replaced object: image, math fallback).
     Object,
+    /// A fixed-width blank measured by the object geometry: it carries no ink
+    /// and takes neither CJK/Latin spacing nor a break at its edges.
+    Gap,
     /// One unbreakable atom that must stay attached to the atom on its left:
     /// a footnote reference. A break before it would start a line with a
     /// superscript number, and the CJK/Latin gap would open a hole before it.
@@ -619,6 +622,13 @@ pub fn paragraph_from_spans(
                 }
                 let text = String::from(span.text);
                 builder.push_atom(text, AtomKind::InlineObject, PunctClass::None, span.style);
+            }
+            SpanKind::Gap => {
+                if span.text.is_empty() {
+                    continue;
+                }
+                let text = String::from(span.text);
+                builder.push_atom(text, AtomKind::Gap, PunctClass::None, span.style);
             }
             SpanKind::Footnote => {
                 if span.text.is_empty() {
@@ -879,6 +889,21 @@ impl<'a> Builder<'a> {
                 // The marker is structural; a quote after it starts a new
                 // context, not a quote continuation.
                 self.last_char = None;
+                index += 1;
+                continue;
+            }
+
+            // The ideographic space is a full-width blank, not a word space:
+            // it is a CJK glyph the font advances by one em. Collapsing it into
+            // the Latin space glue would shrink fields like `【　】` to nothing.
+            if current == '\u{3000}' {
+                self.push_atom(
+                    single_char(current),
+                    AtomKind::Cjk,
+                    PunctClass::None,
+                    style_id,
+                );
+                self.last_char = Some(current);
                 index += 1;
                 continue;
             }
@@ -1160,6 +1185,8 @@ fn normal_boundary(previous: &Atom, next: &Atom) -> Boundary {
         || next.class == PunctClass::Middle
         || next.class == PunctClass::Dash
         || starts_with_separator(next)
+        || previous.kind == AtomKind::Gap
+        || next.kind == AtomKind::Gap
         || (!break_opportunity && is_word_like(previous.kind) && is_word_like(next.kind));
 
     // A forbidden boundary is still internal when the line does not break
@@ -1217,7 +1244,9 @@ fn space_boundary(previous: &Atom, next: &Atom) -> Boundary {
     let forbidden = previous.class == PunctClass::Open
         || next.class == PunctClass::Close
         || next.class == PunctClass::Middle
-        || next.class == PunctClass::Dash;
+        || next.class == PunctClass::Dash
+        || previous.kind == AtomKind::Gap
+        || next.kind == AtomKind::Gap;
 
     // A source space next to a full-width mark is redundant: the mark already
     // carries its side bearing. Return a zero-width normal boundary so the
