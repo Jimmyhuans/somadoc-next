@@ -2,6 +2,27 @@
 
 ## Unreleased — 2026-12-12
 
+- `footnote.placement: margin` puts footnotes in a right-hand margin column
+  (ADR-0163). `footnote.margin-width` sets the column width; body blocks
+  reserve it with `indent-right`, while tables, figures and code panels keep
+  the full content measure. Each note block is compiled at
+  `margin-width − 1.5em`, placed top-aligned with its first reference line and
+  stacked in reference order with a `0.75em` gap. The vertical K-P breaker
+  treats margin-column fit as a page-feasibility condition (so a note that
+  would cross the bottom moves its line to the next page; only a single-item
+  page may overflow and flag `page.overflow`), and the greedy fallback uses the
+  same test. SVG, HTML, PDF and the Studio overlay draw margin notes without
+  the bottom rule/offset; footer placement and existing canonical hashes are
+  unchanged. The new `examples/templates/tufte.yaml` template and Studio
+  `Tufte（边注）` preset use it, with the same IBM Plex Sans SC faces and
+  `plex.smt` metrics as the first (Plex) template; `docs/template.md` and
+  ADR-0163 document the geometry and limits.
+
+- PDF footnote numbers now enter the embedded font subset explicitly. A
+  document whose only digits were note numbers could previously draw the
+  marker/note number as `.notdef` because the synthetic digits were never
+  collected as used glyphs.
+
 - The CLI, automation and Studio now share one default engine, `proposal-v2`
   (ADR-0162): it keeps `proposal-v1`'s 1.5 tolerance and 8em short-tail
   window, but lowers `short_last_scale` from 2,000,000 to 1,500. The old

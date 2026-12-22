@@ -1,0 +1,501 @@
+# Tufte-inspired page design: IBM Plex Sans SC reading text on a narrow
+# measure, wide sans-serif headings, margin notes beside their reference lines,
+# and full-width tables, figures and listings. The face and metrics table are
+# the same as the first (Plex) template:
+# `examples/templates/plex.smt`.
+#
+# The content box is 166 mm (A4 with 24 mm inner and 20 mm outer margins).
+# Body blocks carry `indent-right: 57mm`, so the reading measure is 109 mm
+# (about 29 Chinese characters at 10.5 pt) and the remaining 57 mm is the
+# Tufte margin column (50 mm notes + a 7 mm gutter). Tables, figures, diagrams
+# and code panels keep the full 166 mm measure, the way tufte-class
+# `fullwidth` floats do. Footnotes are placed in that margin column
+# (`footnote.placement: margin`).
+name: soma-tufte
+version: 1
+
+footnote:
+  numbering: document
+  placement: margin
+  margin-width: 50mm
+
+page:
+  size: A4
+  margin-top: 24mm
+  margin-bottom: 26mm
+  margin-left: 24mm
+  margin-right: 20mm
+  header: 0mm
+  footer: 9mm
+  folio: "{page}"
+
+layout:
+  # An article, not a book: a level-1 heading does not force a new page.
+  mode: sample
+
+numbering:
+  headings: none
+  depth: 2
+  figures: "图 {n}"
+  tables: "表 {n}"
+
+# Tufte's tables are quiet: booktabs rules, no row rules, no vertical rules.
+table:
+  width: justify
+  rule-width: 0
+  header-rule-width: 0.5pt
+  outer-rule-width: 0.8pt
+  column-rule-width: 0
+  outer-column-rule-width: 0
+
+# A restrained palette: only comments, strings, keywords and numbers carry
+# colour; the rest stays close to the ink colour.
+syntax:
+  comment: "#6a6a6a"
+  keyword: "#6b1f1f"
+  string: "#2f5d3a"
+  number: "#7a3b12"
+  type: "#3b4a6b"
+  function: "#1f3f66"
+  variable: "#5b2c5b"
+  meta: "#7a3b12"
+  literal: "#7a3b12"
+
+styles:
+  - selector:
+      element: document
+    declarations:
+      font-size: 10.5pt
+      line-height: 1.68
+      letter-spacing: 0.015em
+      align: justify
+      family: sans
+      color: "#111111"
+
+  # Tufte's unindented paragraphs: the gap, not a first-line indent, separates
+  # them. `indent-right` reserves the 57 mm margin column on every body block.
+  - selector:
+      element: paragraph
+    declarations:
+      first-indent: 0
+      indent-right: 57mm
+      hanging-punctuation: true
+      widow-lines: 2
+      orphan-lines: 2
+      space-before: 0
+      space-after: 0.95em
+
+  # Headings are sans-serif and quiet, set to the same 109 mm measure.
+  - selector:
+      element: heading
+    declarations:
+      family: sans
+      weight: bold
+      align: left
+      line-height: 1.22
+      letter-spacing: 0.01em
+      first-indent: 0
+      indent-right: 57mm
+      keep-with-next: true
+      space-before: 0
+      space-after: 0.55em
+      color: "#111111"
+
+  - selector:
+      element: heading
+      level: 1
+    declarations:
+      font-size: 21pt
+      space-before: 0
+      space-after: 1em
+
+  - selector:
+      element: heading
+      role: title
+    declarations:
+      font-size: 24pt
+      space-before: 0
+      space-after: 1em
+
+  - selector:
+      element: heading
+      level: 2
+    declarations:
+      font-size: 14pt
+      space-before: 1.6em
+      space-after: 0.5em
+
+  - selector:
+      element: heading
+      level: 3
+    declarations:
+      font-size: 11.5pt
+      space-before: 1.1em
+      space-after: 0.35em
+
+  - selector:
+      element: heading
+      level: 4
+    declarations:
+      font-size: 10.5pt
+      space-before: 0.8em
+      space-after: 0.3em
+
+  - selector:
+      element: strong
+    declarations:
+      weight: bold
+
+  - selector:
+      element: emphasis
+    declarations:
+      slant: italic
+
+  - selector:
+      element: smallCaps
+    declarations:
+      small-caps: true
+
+  - selector:
+      element: underline
+    declarations:
+      underline: true
+
+  # A quotation is a quieter voice: slightly smaller, inset on the left and
+  # kept inside the reading measure. The paragraph rule supplies the 57 mm
+  # right indent, so blockQuote only adds the left inset.
+  - selector:
+      element: blockQuote
+    declarations:
+      indent-left: 1.25em
+      font-size: 10pt
+      line-height: 1.6
+      first-indent: 0
+      align: left
+      color: "#333333"
+      space-before: 0.7em
+      space-after: 1em
+
+  - selector:
+      element: paragraph
+      within: blockQuote
+    declarations:
+      first-indent: 0
+      space-before: 0
+      space-after: 0.4em
+
+  # Tufte listings are fullwidth but unfilled: hairline rules and a line-number
+  # gutter, no background panel.
+  - selector:
+      element: codeBlock
+    declarations:
+      family: mono
+      font-size: 8.5pt
+      line-height: 1.45
+      align: left
+      first-indent: 0
+      indent-left: 0
+      indent-right: 0
+      padding-top: 0.4em
+      padding-right: 0.6em
+      padding-bottom: 0.4em
+      padding-left: 0.6em
+      code-label: true
+      line-numbers: true
+      code-rules: true
+      space-before: 0.8em
+      space-after: 1.2em
+
+  - selector:
+      element: code
+    declarations:
+      family: mono
+      font-size: 8.75pt
+      color: "#3a3a3a"
+
+  - selector:
+      element: codeLabel
+    declarations:
+      family: mono
+      font-size: 7.5pt
+      line-height: 1.2
+      letter-spacing: 0.08em
+      color: "#777777"
+      weight: normal
+      align: left
+
+  - selector:
+      element: codeLineNumber
+    declarations:
+      family: mono
+      font-size: 7.5pt
+      line-height: 1.2
+      letter-spacing: 0
+      color: "#8a8a8a"
+      align: left
+
+  - selector:
+      element: codeContinuation
+    declarations:
+      family: mono
+      font-size: 7.5pt
+      line-height: 1.2
+      letter-spacing: 0.08em
+      color: "#777777"
+      align: left
+
+  - selector:
+      element: codeRule
+    declarations:
+      rule-width: 0.5pt
+      color: "#a6a6a6"
+
+  # Lists hang their markers and stay inside the reading measure.
+  - selector:
+      element: list
+    declarations:
+      indent-left: 1.25em
+      first-indent: 0
+      space-before: 0.2em
+      space-after: 0.9em
+
+  - selector:
+      element: list
+      within: listItem
+    declarations:
+      indent-left: 1em
+      space-before: 0
+      space-after: 0.3em
+
+  - selector:
+      element: listItem
+    declarations:
+      indent-left: 1.5em
+
+  - selector:
+      element: paragraph
+      within: listItem
+    declarations:
+      first-indent: -1.5em
+      space-before: 0.15em
+      space-after: 0
+
+  # Table cells must not inherit the body's 57 mm right indent.
+  - selector:
+      element: paragraph
+      within: cell
+    declarations:
+      first-indent: 0
+      indent-left: 0
+      indent-right: 0
+      align: left
+      line-height: 1.4
+      letter-spacing: 0
+      space-before: 0
+      space-after: 0
+
+  - selector:
+      element: row
+      role: header
+    declarations:
+      weight: bold
+
+  - selector:
+      element: table
+    declarations:
+      space-before: 0.8em
+      space-after: 1.2em
+
+  - selector:
+      element: tableCaption
+    declarations:
+      family: sans
+      font-size: 8.5pt
+      line-height: 1.3
+      align: left
+      first-indent: 0
+      color: "#3c3c3c"
+      keep-with-next: true
+      space-before: 0
+      space-after: 0.4em
+
+  # Figures take the fullwidth measure; captions are small sans-serif notes
+  # below the figure, aligned with the left edge of the text.
+  - selector:
+      element: figure
+    declarations:
+      space-before: 0.8em
+      space-after: 0
+
+  - selector:
+      element: figureCaption
+    declarations:
+      family: sans
+      font-size: 8.5pt
+      line-height: 1.35
+      align: left
+      first-indent: 0
+      color: "#3c3c3c"
+      space-before: 0.5em
+      space-after: 1.2em
+
+  - selector:
+      element: math
+    declarations:
+      font-size: 11pt
+
+  - selector:
+      element: mathBlock
+    declarations:
+      font-size: 12pt
+      indent-right: 57mm
+      space-before: 0.8em
+      space-after: 0.8em
+
+  - selector:
+      element: diagram
+    declarations:
+      font-size: 10pt
+      line-height: 1.25
+      space-before: 0.8em
+      space-after: 1.2em
+      align: center
+
+  # A thematic break is a quiet hairline, not a full-width bar.
+  - selector:
+      element: thematicBreak
+    declarations:
+      rule-width: 0.4pt
+      color: "#777777"
+      indent-right: 57mm
+      space-before: 1em
+      space-after: 1em
+
+  # Notes sit in the right margin column, styled as small sans-serif notes;
+  # their paragraphs fill the margin measure (50 mm minus the number gutter).
+  - selector:
+      element: footnote
+    declarations:
+      family: sans
+      font-size: 8pt
+      line-height: 1.42
+      color: "#3c3c3c"
+      first-indent: 0
+      space-before: 0.3em
+
+  - selector:
+      element: paragraph
+      within: footnote
+    declarations:
+      first-indent: 0
+      indent-left: 0
+      indent-right: 0
+      align: left
+      space-before: 0
+      space-after: 0.3em
+
+  - selector:
+      element: runningHead
+    declarations:
+      family: sans
+      font-size: 8pt
+      line-height: 1.2
+      letter-spacing: 0.04em
+      color: "#666666"
+      align: left
+
+  # Page numbers sit at the outer edge, in the wide right-hand column.
+  - selector:
+      element: folio
+    declarations:
+      family: sans
+      font-size: 8.5pt
+      line-height: 1.2
+      letter-spacing: 0.04em
+      color: "#555555"
+      align: right
+
+  - selector:
+      element: toc
+    declarations:
+      font-size: 10pt
+      line-height: 1.8
+      first-indent: 0
+
+  - selector:
+      element: tocTitle
+    declarations:
+      family: sans
+      font-size: 16pt
+      weight: bold
+      align: left
+      space-before: 0
+      space-after: 1em
+
+  - selector:
+      element: indexEntry
+    declarations:
+      font-size: 9.5pt
+      line-height: 1.55
+      first-indent: 0
+
+  - selector:
+      element: indexTitle
+    declarations:
+      family: sans
+      font-size: 15pt
+      weight: bold
+      align: left
+      space-after: 1em
+
+  # Cover: restrained sans-serif title and subtitle, no rules.
+  - selector:
+      element: coverTitle
+    declarations:
+      family: sans
+      font-size: 26pt
+      weight: bold
+      line-height: 1.2
+      align: left
+      space-before: 42mm
+      space-after: 4mm
+
+  - selector:
+      element: coverSubtitle
+    declarations:
+      font-size: 12.5pt
+      line-height: 1.5
+      align: left
+      color: "#3c3c3c"
+      space-after: 28mm
+
+  - selector:
+      element: coverAuthor
+    declarations:
+      font-size: 11pt
+      align: left
+      space-after: 3mm
+
+  - selector:
+      element: coverDate
+    declarations:
+      font-size: 10pt
+      align: left
+      color: "#555555"
+
+  - selector:
+      element: coverColophon
+    declarations:
+      font-size: 8pt
+      line-height: 1.5
+      color: "#666666"
+      letter-spacing: 0.04em
+      align: left
+      space-before: 0
+
+  - selector:
+      element: coverColophonRule
+    declarations:
+      color: "#b3b3b3"
+      space-before: 0mm
+      space-after: 0.8em

@@ -121,7 +121,12 @@ fn write_template(out: &mut impl Write, template: &Template) -> fmt::Result {
 
     out.write_str(",\"footnote\":{\"numbering\":\"")?;
     out.write_str(template.footnote.numbering.as_str())?;
-    out.write_str("\"}")?;
+    out.write_str("\"")?;
+    if template.footnote.placement == crate::template::FootnotePlacement::Margin {
+        out.write_str(",\"placement\":\"margin\",\"marginWidth\":")?;
+        write_length_object(out, template.footnote.margin_width)?;
+    }
+    out.write_str("}")?;
 
     out.write_str(",\"toc\":")?;
     match &template.toc {
@@ -476,7 +481,12 @@ fn write_style(out: &mut impl Write, styled: &StyledDoc) -> fmt::Result {
 
     out.write_str(",\"footnote\":{\"numbering\":\"")?;
     out.write_str(styled.footnote_numbering().as_str())?;
-    out.write_str("\"}")?;
+    out.write_str("\"")?;
+    if styled.footnote_placement() == crate::template::FootnotePlacement::Margin {
+        out.write_str(",\"placement\":\"margin\",\"marginWidth\":")?;
+        write!(out, "{}", styled.footnote_margin_width().0)?;
+    }
+    out.write_str("}")?;
 
     out.write_str(",\"toc\":")?;
     match styled.toc() {

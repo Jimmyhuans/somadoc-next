@@ -318,6 +318,7 @@ pub fn Tabs() -> impl IntoView {
                 }>
                 {if studio.local { None } else { Some(view! { <option value="file">"当前项目"</option> }) }}
                 <option value="plex">"Plex（默认）"</option>
+                <option value="tufte">"Tufte（边注）"</option>
                 <option value="novel">"长文 / 小说（宋体）"</option>
                 {move || studio.custom_templates.get().into_iter().map(|name| {
                     let value = format!("custom:{name}");

@@ -162,8 +162,13 @@ fn render_page(
     for block in &page.footer {
         render_block(&mut out, layout, styles, sources, page.number, block);
     }
-    let footnote_top = (layout.page.content_height().0 - page.footnote_height.0).max(0);
-    if !page.footnotes.is_empty() {
+    let margin_notes = layout.footnote_placement == soma_template::FootnotePlacement::Margin;
+    let footnote_top = if margin_notes {
+        0
+    } else {
+        (layout.page.content_height().0 - page.footnote_height.0).max(0)
+    };
+    if !margin_notes && !page.footnotes.is_empty() {
         out.push_str(&format!(
             "<rect data-page=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"#333333\"/>\n",
             page.number,
@@ -175,15 +180,19 @@ fn render_page(
     }
     for (index, block) in page.footnotes.iter().enumerate() {
         if let Some(number) = page.footnote_numbers.get(index).copied().flatten() {
-            render_footnote_number(
-                &mut out,
-                layout,
-                styles,
-                page.number,
-                block,
-                number,
-                footnote_top,
-            );
+            if margin_notes {
+                render_margin_note_number(&mut out, layout, styles, page.number, block, number);
+            } else {
+                render_footnote_number(
+                    &mut out,
+                    layout,
+                    styles,
+                    page.number,
+                    block,
+                    number,
+                    footnote_top,
+                );
+            }
         }
         render_block_at(
             &mut out,
@@ -239,6 +248,39 @@ fn render_footnote_number(
     let x = layout.page.margin_left.0;
     let y = layout.page.margin_top.0
         + footnote_top
+        + block.y.0
+        + first.y.0
+        + first.line.ascent.0
+        + first.line.leading.0 / 2
+        - style.font_size.0 * 2 / 5;
+    out.push_str(&format!(
+        "<text data-page=\"{page}\" data-footnote-number=\"{number}\" x=\"{}\" y=\"{}\" font-size=\"{}\" fill=\"{}\">{number}</text>\n",
+        units(Width(x)),
+        units(Width(y)),
+        units(size),
+        color(style.color)
+    ));
+}
+
+fn render_margin_note_number(
+    out: &mut String,
+    layout: &PagedLayout,
+    styles: &StyleTable,
+    page: u32,
+    block: &PlacedBlock,
+    number: u32,
+) {
+    let Some(first) = block.lines.first() else {
+        return;
+    };
+    let style = styles
+        .get(block.style)
+        .cloned()
+        .unwrap_or_else(ComputedStyle::base);
+    let size = Width(style.font_size.0 * 2 / 3);
+    let margin_x = layout.page.content_width().0 - layout.footnote_margin_width.0;
+    let x = layout.page.margin_left.0 + margin_x;
+    let y = layout.page.margin_top.0
         + block.y.0
         + first.y.0
         + first.line.ascent.0

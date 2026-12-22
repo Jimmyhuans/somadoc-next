@@ -7,7 +7,8 @@ use soma_doc::meta::DocumentMeta;
 use soma_doc::node::NodeMeta;
 use soma_doc::{Attrs, Block, Document, Inline, Text};
 use soma_template::{
-    parse_template, resolve, FontWeight, FootnoteNumbering, PropertyValue, Template,
+    parse_template, resolve, FontWeight, FootnoteNumbering, FootnotePlacement, PropertyValue,
+    Template,
 };
 
 const BOOK: &str = r##"
@@ -74,6 +75,23 @@ fn document() -> Document {
 
 fn book() -> Template {
     parse_template(BOOK).expect("fixture must parse")
+}
+
+#[test]
+fn margin_note_placement_resolves_and_must_leave_a_text_measure() {
+    let source = BOOK.replace(
+        "footnote:\n  numbering: page",
+        "footnote:\n  numbering: page\n  placement: margin\n  margin-width: 30mm",
+    );
+    let template = parse_template(&source).expect("margin template parses");
+    let styled = resolve(&document(), &template).expect("resolves");
+    assert_eq!(styled.footnote_placement(), FootnotePlacement::Margin);
+    assert!(styled.footnote_margin_width().0 > 0);
+
+    let too_wide = source.replace("30mm", "200mm");
+    let template = parse_template(&too_wide).expect("parses before geometry check");
+    let error = resolve(&document(), &template).expect_err("width must leave a text measure");
+    assert!(error.reason.contains("margin-width"), "{}", error.reason);
 }
 
 #[test]

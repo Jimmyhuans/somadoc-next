@@ -463,6 +463,11 @@ pub struct TocReport {
 pub struct PagedLayout {
     pub page: ResolvedPage,
     pub pagination: PaginationKind,
+    /// Where template footnotes are placed (ADR-0163). Renderers use this to
+    /// choose between the page-bottom area and the margin column.
+    pub footnote_placement: soma_template::FootnotePlacement,
+    /// Width of the margin-note column (`0` for footer placement).
+    pub footnote_margin_width: Width,
     pub pages: Vec<Page>,
     pub text: TextIndex,
     pub engine_hash: u64,
@@ -998,7 +1003,7 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
         content_width,
         page_height: page.content_height(),
         text: TextIndex::default(),
-        notes: NoteMap::build(doc),
+        notes: NoteMap::build(doc, styled),
         headings: Vec::new(),
         tables: Vec::new(),
         current_master: 0,
@@ -1119,11 +1124,26 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
             footnote_height,
             &builder.tables,
         );
-        let overflow = vertical_items[previous..end]
-            .iter()
-            .any(|item| item.height.0 > page_height.0);
-        let (footnotes, footnote_notes) =
-            pagination::assemble_footnotes(previous, end, &vertical_items, &builder.notes);
+        let (footnotes, footnote_notes, margin_overflow) = if builder.notes.is_margin() {
+            let margin_x = Width(content_width.0 - builder.notes.margin_width.0);
+            pagination::assemble_margin_notes(
+                &blocks,
+                &vertical_items,
+                previous,
+                end,
+                page_height,
+                &builder.notes,
+                margin_x,
+            )
+        } else {
+            let (footnotes, footnote_notes) =
+                pagination::assemble_footnotes(previous, end, &vertical_items, &builder.notes);
+            (footnotes, footnote_notes, false)
+        };
+        let overflow = margin_overflow
+            || vertical_items[previous..end]
+                .iter()
+                .any(|item| item.height.0 > page_height.0);
 
         // A page that opens a section may use the section-start master: book
         // design usually drops the running head on a chapter opening.
@@ -1365,6 +1385,8 @@ fn layout_once(pass: &Pass<'_>) -> Result<(PagedLayout, Generated), LayoutError>
         PagedLayout {
             page,
             pagination: kind,
+            footnote_placement: styled.footnote_placement(),
+            footnote_margin_width: styled.footnote_margin_width(),
             pages,
             text: builder.text,
             engine_hash: engine.param_hash().0,
@@ -1896,10 +1918,16 @@ struct NoteMap {
     labels: Vec<(String, usize)>,
     /// Compiled footnote blocks per definition.
     blocks: Vec<Vec<PlacedBlock>>,
+    /// Footer area or right-hand margin column (ADR-0163).
+    placement: soma_template::FootnotePlacement,
+    /// Width of the margin column (`0` for footer placement).
+    margin_width: Width,
+    /// Vertical gap between stacked margin notes.
+    margin_gap: Width,
 }
 
 impl NoteMap {
-    fn build(doc: &Document) -> Self {
+    fn build(doc: &Document, styled: &StyledDoc) -> Self {
         Self {
             labels: doc
                 .footnotes
@@ -1908,7 +1936,14 @@ impl NoteMap {
                 .map(|(index, definition)| (definition.label.clone(), index))
                 .collect(),
             blocks: Vec::new(),
+            placement: styled.footnote_placement(),
+            margin_width: styled.footnote_margin_width(),
+            margin_gap: Width::ZERO,
         }
+    }
+
+    fn is_margin(&self) -> bool {
+        self.placement == soma_template::FootnotePlacement::Margin
     }
 
     fn find(&self, label: &str) -> Option<usize> {
@@ -5600,14 +5635,22 @@ impl Builder<'_> {
 
     fn compile_notes(&mut self, doc: &Document) -> Result<(), LayoutError> {
         let mut compiled = Vec::with_capacity(doc.footnotes.len());
-        for definition in &doc.footnotes {
+        let margin = self.notes.is_margin();
+        let margin_width = self.notes.margin_width;
+        let mut margin_gap = Width::ZERO;
+        for (index, definition) in doc.footnotes.iter().enumerate() {
             let style = self.style(definition.meta.id, ROOT_STYLE);
+            let computed = self.computed(style);
+            if index == 0 {
+                margin_gap = Width(computed.font_size.0 * 3 / 4);
+            }
             // The note number occupies its own left column; the text is laid
             // out to the right of it, so the number never overlaps the first
             // line and multi-digit numbers still fit.
-            let column = footnote_number_column(self.computed(style).font_size);
+            let column = footnote_number_column(computed.font_size);
             let saved_width = self.content_width;
-            self.content_width = Width(saved_width.0 - column.0);
+            let measure = if margin { margin_width } else { saved_width };
+            self.content_width = Width((measure.0 - column.0).max(1));
             let mut items = Vec::new();
             self.flow_into(&definition.blocks, style, &mut items, false)?;
             self.content_width = saved_width;
@@ -5625,6 +5668,7 @@ impl Builder<'_> {
             compiled.push(blocks);
         }
         self.notes.blocks = compiled;
+        self.notes.margin_gap = margin_gap;
         Ok(())
     }
 }

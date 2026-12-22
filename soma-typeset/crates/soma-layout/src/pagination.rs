@@ -163,6 +163,7 @@ fn place_segment(
     if n == 0 {
         return Some(Vec::new());
     }
+    let margin = notes.is_margin();
     let mut best: Vec<Option<(i64, u32, usize)>> = vec![None; n + 1];
     best[0] = Some((0, 0, start));
 
@@ -174,7 +175,9 @@ fn place_segment(
         let mut used: i64 = header_reserve(&items[i]).0 as i64;
         let mut stretch: i64 = 0;
         let mut shrink: i64 = 0;
+        let mut cumulative_plus: i64 = 0;
         let mut seen: Vec<usize> = Vec::new();
+        let mut margin_anchors: Vec<MarginAnchor> = Vec::new();
         let body = match params.body_height.0 {
             height if height > 0 => height as i64,
             _ => (capacity.0 as i64 / 40).max(1),
@@ -184,14 +187,23 @@ fn place_segment(
         let mut table_first: Option<TableContext> = None;
 
         for (j, item) in items.iter().enumerate().skip(i).take(end - i) {
-            if j > i {
-                used += item.before.width.0 as i64;
-                stretch += item.before.plus.0 as i64;
-                shrink += item.before.minus.0 as i64;
-            }
+            let (line_top, anchor_cum, anchor_plus) = if j > i {
+                let before = item.before;
+                let top = used + before.width.0 as i64;
+                let cum = cumulative_plus;
+                let plus = before.plus.0 as i64;
+                used += before.width.0 as i64;
+                stretch += plus;
+                shrink += before.minus.0 as i64;
+                cumulative_plus += plus;
+                (top, cum, plus)
+            } else {
+                (used, cumulative_plus, 0)
+            };
             used += item.height.0 as i64 + item.after.width.0 as i64;
             stretch += item.after.plus.0 as i64;
             shrink += item.after.minus.0 as i64;
+            cumulative_plus += item.after.plus.0 as i64;
             if let Some(table) = item.table {
                 if table_first.map(|first| first.id) != Some(table.id) {
                     table_first = Some(table);
@@ -200,6 +212,14 @@ fn place_segment(
             for note in &item.notes {
                 if !seen.contains(note) {
                     seen.push(*note);
+                    if margin {
+                        margin_anchors.push(MarginAnchor {
+                            note: *note,
+                            top: line_top,
+                            cum: anchor_cum,
+                            plus: anchor_plus,
+                        });
+                    }
                 }
             }
             let total = used + note_height_of(&seen, notes).0 as i64;
@@ -223,7 +243,14 @@ fn place_segment(
             }
 
             let can_break = j + 1 == end || item.can_break;
-            if can_break {
+            let margin_ok = if margin && !single {
+                let free = (capacity_units - used).max(0);
+                let delta = free.min(stretch);
+                margin_fits(&margin_anchors, delta, stretch, notes, capacity_units)
+            } else {
+                true
+            };
+            if can_break && margin_ok {
                 let last = j + 1 == end;
                 let mut cost = params.page_weight + item.penalty;
                 // Every segment ends where the next one already starts a new
@@ -310,6 +337,49 @@ fn relax(best: &mut [Option<(i64, u32, usize)>], to: usize, candidate: (i64, u32
     if replace {
         best[to] = Some(candidate);
     }
+}
+
+/// First reference to a margin note on one candidate page, with the natural
+/// geometry needed to apply that page's final glue stretch.
+#[derive(Clone, Copy)]
+struct MarginAnchor {
+    note: usize,
+    top: i64,
+    cum: i64,
+    plus: i64,
+}
+
+/// Whether every margin note on a page stays inside the content box after
+/// stacking in reference order. This is the page-breaking feasibility rule for
+/// `footnote.placement: margin` (ADR-0163).
+fn margin_fits(
+    anchors: &[MarginAnchor],
+    delta: i64,
+    total_stretch: i64,
+    notes: &NoteMap,
+    capacity: i64,
+) -> bool {
+    let mut previous_bottom: Option<i64> = None;
+    for anchor in anchors {
+        let Some(note_blocks) = notes.blocks.get(anchor.note) else {
+            continue;
+        };
+        let note_height: i64 = note_blocks.iter().map(|block| block.height.0 as i64).sum();
+        let mut y =
+            anchor.top + stretch_share(delta, total_stretch, anchor.cum, anchor.plus) as i64;
+        if let Some(previous) = previous_bottom {
+            let floor = previous + notes.margin_gap.0 as i64;
+            if y < floor {
+                y = floor;
+            }
+        }
+        let bottom = y + note_height;
+        if bottom > capacity {
+            return false;
+        }
+        previous_bottom = Some(bottom);
+    }
+    true
 }
 
 /// Greedy fill over the same items. Used as an explicit strategy and as the
@@ -407,6 +477,9 @@ pub(crate) fn page_badness(
 }
 
 pub(crate) fn note_height_of(notes_seen: &[usize], notes: &NoteMap) -> Width {
+    if notes.is_margin() {
+        return Width::ZERO;
+    }
     let mut height = if notes_seen.is_empty() {
         Width::ZERO
     } else {
@@ -454,6 +527,91 @@ pub(crate) fn footnote_heights(ends: &[usize], items: &[VItem], notes: &NoteMap)
     out
 }
 
+/// Margin notes for one page, positioned in the right-hand column. Blocks use
+/// absolute content-origin coordinates: `x` includes the column offset, `y`
+/// starts at the first reference line (ADR-0163). Returns the blocks, the
+/// definition index for each block, and whether the stack overflowed the
+/// content bottom.
+pub(crate) fn assemble_margin_notes(
+    blocks: &[PlacedBlock],
+    vertical: &[VItem],
+    start: usize,
+    end: usize,
+    capacity: Width,
+    notes: &NoteMap,
+    margin_x: Width,
+) -> (Vec<PlacedBlock>, Vec<usize>, bool) {
+    let used = page_note_indices(start, end, vertical);
+    if used.is_empty() {
+        return (Vec::new(), Vec::new(), false);
+    }
+    // The reference line of a note is the first mark for it on the page. The
+    // block list already carries the page's glue stretch, so the anchor is the
+    // exact line top that the reader sees.
+    let mut anchors: Vec<(usize, Width)> = Vec::new();
+    for block in blocks {
+        for mark in &block.marks {
+            let Some(note) = mark.note else {
+                continue;
+            };
+            if anchors.iter().any(|(seen, _)| *seen == note) {
+                continue;
+            }
+            let local = mark.line.saturating_sub(block.line_offset) as usize;
+            let line_y = block
+                .lines
+                .get(local)
+                .map(|line| line.y)
+                .unwrap_or(Width::ZERO);
+            anchors.push((note, block.y + line_y));
+        }
+    }
+
+    let gap = notes.margin_gap;
+    let mut out = Vec::new();
+    let mut ids = Vec::new();
+    let mut overflow = false;
+    let mut previous_bottom: Option<Width> = None;
+    for note in used {
+        let Some(note_blocks) = notes.blocks.get(note) else {
+            continue;
+        };
+        if note_blocks.is_empty() {
+            continue;
+        }
+        let anchor = anchors
+            .iter()
+            .find(|(seen, _)| *seen == note)
+            .map(|(_, y)| *y)
+            .unwrap_or_else(|| {
+                previous_bottom
+                    .map(|bottom| bottom + gap)
+                    .unwrap_or(Width::ZERO)
+            });
+        let mut top = anchor;
+        if let Some(previous) = previous_bottom {
+            let floor = previous + gap;
+            if top < floor {
+                top = floor;
+            }
+        }
+        let mut cursor = top;
+        for block in note_blocks {
+            let mut placed = block.clone();
+            placed.x = placed.x + margin_x;
+            placed.y = cursor;
+            cursor = cursor + block.height;
+            out.push(placed);
+            ids.push(note);
+        }
+        if cursor > capacity {
+            overflow = true;
+        }
+        previous_bottom = Some(cursor);
+    }
+    (out, ids, overflow)
+}
+
 /// Footnotes for one page, plus the definition index of each returned block.
 /// The separator rule is drawn by the renderer at `y = 0`; the text starts
 /// below it, so the reservation and the placed geometry agree.
@@ -493,6 +651,9 @@ pub(crate) fn greedy_with_notes(
     notes: &NoteMap,
     passes: &mut u32,
 ) -> Vec<usize> {
+    if notes.is_margin() {
+        return greedy_margin(items, segments, capacity, notes);
+    }
     let mut reserved: Vec<Width> = Vec::new();
     let mut ends = place_greedy(items, segments, capacity, &reserved);
     for _ in 0..8 {
@@ -505,6 +666,103 @@ pub(crate) fn greedy_with_notes(
         *passes += 1;
     }
     ends
+}
+
+/// Greedy fill for margin notes: the same capacity rule as `place_greedy`,
+/// plus the margin-column fit test (ADR-0163). A single item always opens its
+/// own page, so an oversized note does not loop or disappear.
+fn greedy_margin(
+    items: &[VItem],
+    segments: &[(usize, usize)],
+    capacity: Width,
+    notes: &NoteMap,
+) -> Vec<usize> {
+    let mut ends = Vec::new();
+    let limit = capacity.0 as i64;
+    for &(start, end) in segments {
+        if start == end {
+            continue;
+        }
+        let mut page_start = start;
+        let mut used = header_reserve(&items[start]).0 as i64
+            + items[start].height.0 as i64
+            + items[start].after.width.0 as i64;
+        for (index, item) in items
+            .iter()
+            .enumerate()
+            .skip(start + 1)
+            .take(end - start - 1)
+        {
+            let next = used
+                + item.before.width.0 as i64
+                + item.height.0 as i64
+                + item.after.width.0 as i64;
+            if next > limit || !margin_fits_slice(items, page_start, index + 1, capacity, notes) {
+                ends.push(index);
+                page_start = index;
+                used = header_reserve(item).0 as i64
+                    + item.height.0 as i64
+                    + item.after.width.0 as i64;
+            } else {
+                used = next;
+            }
+        }
+        if page_start < end {
+            ends.push(end);
+        }
+    }
+    ends
+}
+
+/// Margin-column fit for one candidate page slice `start..end`, using the same
+/// natural-height and glue-stretch geometry as `place_segment`.
+fn margin_fits_slice(
+    items: &[VItem],
+    start: usize,
+    end: usize,
+    capacity: Width,
+    notes: &NoteMap,
+) -> bool {
+    if !notes.is_margin() {
+        return true;
+    }
+    let capacity_units = capacity.0 as i64;
+    let mut used = header_reserve(&items[start]).0 as i64;
+    let mut stretch: i64 = 0;
+    let mut cumulative_plus: i64 = 0;
+    let mut seen: Vec<usize> = Vec::new();
+    let mut anchors: Vec<MarginAnchor> = Vec::new();
+    for j in start..end {
+        let item = &items[j];
+        let (line_top, anchor_cum, anchor_plus) = if j > start {
+            let top = used + item.before.width.0 as i64;
+            let cum = cumulative_plus;
+            let plus = item.before.plus.0 as i64;
+            used += item.before.width.0 as i64;
+            stretch += plus;
+            cumulative_plus += plus;
+            (top, cum, plus)
+        } else {
+            (used, cumulative_plus, 0)
+        };
+        used += item.height.0 as i64 + item.after.width.0 as i64;
+        stretch += item.after.plus.0 as i64;
+        cumulative_plus += item.after.plus.0 as i64;
+        for note in &item.notes {
+            if !seen.contains(note) {
+                seen.push(*note);
+                anchors.push(MarginAnchor {
+                    note: *note,
+                    top: line_top,
+                    cum: anchor_cum,
+                    plus: anchor_plus,
+                });
+            }
+        }
+    }
+    let free = (capacity_units - used).max(0);
+    let delta = free.min(stretch);
+    margin_fits(&anchors, delta, stretch, notes, capacity_units)
 }
 
 /// Cost of a finished pagination, for reporting and for the optimality test.
@@ -857,6 +1115,9 @@ mod tests {
         crate::NoteMap {
             labels: Vec::new(),
             blocks: Vec::new(),
+            placement: soma_template::FootnotePlacement::Footer,
+            margin_width: Width::ZERO,
+            margin_gap: Width::ZERO,
         }
     }
 

@@ -94,6 +94,8 @@ numbering:
   tables: "表 {n}"
 footnote:
   numbering: document      # document | page | section
+  placement: footer        # footer（默认）| margin（ADR-0163）
+  margin-width: 50mm       # placement: margin 时必填；内容框右侧的边注栏宽度
 table:
   width: justify                # justify | natural
   rule-width: 0                 # 行之间；0 = 不画
@@ -156,7 +158,21 @@ leading 上下均分（ADR-0156），所以文字在行内垂直居中；Plex �
 `---:`）写入 `Column.align`，布局会覆盖模板的通用 cell `align`（ADR-0137）。
 
 脚注区由引擎留出一条 `1/32em` 分隔线、`1/4em` 间距和 `1.5em` 编号列；
-`footnote:` 只决定编号策略，`element: footnote` 只决定字号、颜色和行距（ADR-0083）。
+`footnote:` 的 `numbering` 决定编号策略，`element: footnote` 只决定字号、颜色和行距
+（ADR-0083）。
+
+`footnote.placement: margin` 把脚注放到右侧边注栏（ADR-0163）：边注栏是内容框
+最右侧 `margin-width` 宽的竖栏，模板用正文的 `indent-right` 为它留位置。每条
+脚注的块宽为 `margin-width − 1.5em` 编号列，放在右侧栏内；首块顶部与首个引用
+行对齐，同页多条按引用顺序向下堆叠（间距 `0.75em` × 脚注字号）。边注不占页面
+底部的脚注区：`footnoteHeight` 为 0，也不画脚注分隔线。分页时垂直 K-P 会把
+边注栏是否越出版心底边作为可行性条件；一条边注放不下时，引用行会被推到下一页，
+只有当页上只有一个块时才允许溢出并把 `page.overflow` 置为 true。
+`margin-width` 必须大于 0 且小于内容框宽度，`placement: footer` 时不允许设置。
+若正文样式设置了 `indent-right`（Tufte 模板就是这样留边注栏的），模板还需要用
+`paragraph` + `within: footnote` 把脚注段落的 `indent-left` / `indent-right` 归零，
+否则边注会继承正文缩进并溢出边注栏。边注堆叠间距按 `element: footnote` 的字号取
+`0.75em`；渲染器从 `footnote_margin_width` 得到边注栏左边缘。
 
 `masters:` 定义命名页母版；省略时只有 `page:` 这一套（名为 `default`）。
 每套母版自己写 `header` / `footer` / `header-text` / `folio`（没有隐式继承），
@@ -484,3 +500,20 @@ Plex 仍是默认预设，页面计数与模板哈希测试不受影响（ADR-01
 
 代码框跨页时，续页右上角重复语言标签并追加 `（续）`，样式来自
 `element: codeContinuation`（默认与 `codeLabel` 相同），同样可在模板里覆盖。
+
+## 13. Tufte 预设：`examples/templates/tufte.yaml`
+
+Tufte 风格把正文放在窄栏里，右侧留出宽栏放边注，表格、图与代码框保持整幅版心。
+`tufte.yaml` 用 A4、左 24mm / 右 20mm 页边距得到 166mm 内容框：正文块
+`indent-right: 57mm`，实测行宽 109mm；最右 50mm（余 7mm 栏距）是边注栏，
+`footnote.placement: margin` + `margin-width: 50mm` 把脚注放进该栏。正文与标题都用
+IBM Plex Sans SC（与第一个 Plex 模板相同的字体与 `plex.smt` 度量表），正文
+10.5pt / 1.68 行高 / 0.015em 字距，两端对齐并开启悬挂标点；标题加粗左对齐；
+首行不缩进，段后 0.95em；表格用 booktabs 三线并占满 166mm，代码框
+占满整幅版心、无底色，带行号与细线；页码右对齐在外侧栏边缘。
+
+Studio 的下拉菜单把 `(tufte.yaml, plex.smt, IBM Plex Sans SC 子集)` 当作内置预设
+`Tufte（边注）`；CLI 里直接用 `--template examples/templates/tufte.yaml
+--metrics examples/templates/plex.smt`，或运行 `scripts/tufte.sh` 排出
+`examples/templates/tufte.md` → `examples/templates/out/tufte.pdf`。它仍是
+一个单面页模板：镜像页边、页边图表和按块 `fullwidth` 不在本次范围内。

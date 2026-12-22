@@ -135,6 +135,25 @@ pub fn render(
         collect_blocks(&page.header, styles, text, fonts, &mut used);
         collect_blocks(&page.footer, styles, text, fonts, &mut used);
         collect_blocks(&page.footnotes, styles, text, fonts, &mut used);
+        // Footnote numbers are drawn as synthetic digits, not as atom text.
+        // Add them to the subset explicitly, or a document whose only digits
+        // are note numbers embeds a font without those glyphs.
+        for (index, number) in page.footnote_numbers.iter().enumerate() {
+            let Some(number) = number else {
+                continue;
+            };
+            let Some(block) = page.footnotes.get(index) else {
+                continue;
+            };
+            let style = styles
+                .style(block.style)
+                .cloned()
+                .unwrap_or_else(ComputedStyle::base);
+            let role = fonts.role_for(&style, false);
+            for character in format!("{number}").chars() {
+                used.add(role, fonts.font(role), character);
+            }
+        }
     }
 
     let mut pdf = Pdf::new();
@@ -651,6 +670,11 @@ fn collect_blocks(
                 for character in text.atom_text(block.node, atom.atom).chars() {
                     used.add(role, fonts.font(role), character);
                 }
+                if let Some(mark) = block.marks.iter().find(|mark| mark.atom == atom.atom) {
+                    for character in format!("{}", mark.number).chars() {
+                        used.add(role, fonts.font(role), character);
+                    }
+                }
                 if let Some(note) = block.ruby.iter().find(|note| note.atom == atom.atom) {
                     for character in note.text.chars() {
                         let note_role = text_rescue_role(fonts, character, role);
@@ -942,8 +966,13 @@ fn paint_page(
     for block in &page.footer {
         paint_block(scene, &mut painter, block, 0, None, used_images);
     }
-    let footnote_top = (scene.layout.page.content_height().0 - page.footnote_height.0).max(0);
-    if !page.footnotes.is_empty() {
+    let margin_notes = scene.layout.footnote_placement == soma_template::FootnotePlacement::Margin;
+    let footnote_top = if margin_notes {
+        0
+    } else {
+        (scene.layout.page.content_height().0 - page.footnote_height.0).max(0)
+    };
+    if !margin_notes && !page.footnotes.is_empty() {
         let thickness = soma_layout::FOOTNOTE_RULE_THICKNESS.0;
         let x = scene.layout.page.margin_left.0;
         let top = scene.layout.page.margin_top.0 + footnote_top;
@@ -960,7 +989,14 @@ fn paint_page(
     }
     for (index, block) in page.footnotes.iter().enumerate() {
         if let Some(number) = page.footnote_numbers.get(index).copied().flatten() {
-            paint_footnote_number(scene, &mut painter, block, number, footnote_top);
+            paint_footnote_number(
+                scene,
+                &mut painter,
+                block,
+                number,
+                footnote_top,
+                margin_notes,
+            );
         }
         paint_block(scene, &mut painter, block, footnote_top, None, used_images);
     }
@@ -978,6 +1014,7 @@ fn paint_footnote_number(
     block: &soma_layout::PlacedBlock,
     number: u32,
     footnote_top: i32,
+    margin_notes: bool,
 ) {
     let Some(first) = block.lines.first() else {
         return;
@@ -997,7 +1034,12 @@ fn paint_footnote_number(
         + first.line.leading.0 / 2;
     let full = painter.scale.size(&style);
     let size = full * 2 / 3;
-    let x = scene.layout.page.margin_left.0;
+    let x = if margin_notes {
+        let margin_x = scene.layout.page.content_width().0 - scene.layout.footnote_margin_width.0;
+        scene.layout.page.margin_left.0 + margin_x
+    } else {
+        scene.layout.page.margin_left.0
+    };
     let y = scene.layout.page.height.0 - baseline + style.font_size.0 * 2 / 5;
     painter.set_fill(style.color.unwrap_or(0));
     painter.start_text();

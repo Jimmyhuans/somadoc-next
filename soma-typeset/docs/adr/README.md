@@ -180,6 +180,7 @@ only).
 | [0160](0160-texbook-script-drops.md) | Script baseline drops use TeXbook's symbol-font constants (386‰/50‰) instead of the `MATH` table's `SuperscriptBaselineDropMax`/`SubscriptBaselineDropMin`, so side limits sit 0.02 pt from LaTeX/KaTeX; the both-script gap is opened only when below `SubSuperscriptGapMin`, raising the superscript up to `SuperscriptBottomMaxWithSubscript` and splitting the rest equally | Accepted |
 | [0161](0161-plex-running-head-and-folio.md) | Plex v4 adds a running title header and `{page} / {pages}` folio on continuation pages, with an `opening` master that suppresses the header on H1-opened pages; content box and page counts unchanged | Accepted |
 | [0162](0162-proposal-v2-tail-balance.md) | `proposal-v2` keeps v1's 8em tail window and drops `short_last_scale` from 2M to 1_500, so CJK word prices and full justified edges win instead of splitting `同一份`/`服务器`; shared CLI/Studio default | Accepted |
+| [0163](0163-margin-notes.md) | `footnote.placement: margin` puts footnote definitions in the right `margin-width` column of the content box, stacked beside their reference lines; pagination checks margin fit, footer stays the default, footer templates keep their hashes | Accepted |
 
 ## Rules
 

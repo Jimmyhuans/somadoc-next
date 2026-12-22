@@ -1,8 +1,8 @@
 //! A2 template parsing: YAML subset behaviour, validation, hashing.
 
 use soma_template::{
-    parse_template, FootnoteNumbering, FrontMatterNumbering, HeadingNumbering, LengthSpec,
-    LineHeightSpec, PageLength, PageSize, Property, PropertyValue, Rational, Unit,
+    parse_template, FootnoteNumbering, FootnotePlacement, FrontMatterNumbering, HeadingNumbering,
+    LengthSpec, LineHeightSpec, PageLength, PageSize, Property, PropertyValue, Rational, Unit,
 };
 
 const FULL: &str = r##"
@@ -72,6 +72,50 @@ fn parses_a_full_template() {
         .declarations
         .iter()
         .any(|declaration| declaration.property == Property::KeepWithNext));
+}
+
+#[test]
+fn footnote_margin_settings_parse_and_validate() {
+    let source = FULL.replace(
+        "footnote:\n  numbering: page",
+        "footnote:\n  numbering: page\n  placement: margin\n  margin-width: 30mm",
+    );
+    let template = parse_template(&source).expect("margin placement parses");
+    assert_eq!(template.footnote.numbering, FootnoteNumbering::Page);
+    assert_eq!(template.footnote.placement, FootnotePlacement::Margin);
+    assert_eq!(template.footnote.margin_width.value.num(), 30);
+    assert_eq!(template.footnote.margin_width.unit, Unit::Mm);
+    let json = template.canonical_json();
+    assert!(json.contains("\"placement\":\"margin\""), "{json}");
+    assert!(
+        json.contains("\"marginWidth\":{\"num\":30,\"den\":1,\"unit\":\"mm\"}"),
+        "{json}"
+    );
+
+    let missing = FULL.replace(
+        "footnote:\n  numbering: page",
+        "footnote:\n  numbering: page\n  placement: margin",
+    );
+    let error = parse_template(&missing).expect_err("margin needs a width");
+    assert!(error.reason.contains("margin-width"), "{}", error.reason);
+
+    let without_margin = FULL.replace(
+        "footnote:\n  numbering: page",
+        "footnote:\n  numbering: page\n  margin-width: 30mm",
+    );
+    let error = parse_template(&without_margin).expect_err("width needs margin placement");
+    assert!(
+        error.reason.contains("requires placement: margin"),
+        "{}",
+        error.reason
+    );
+
+    let footer = parse_template(FULL).expect("footer fixture");
+    assert_eq!(footer.footnote.placement, FootnotePlacement::Footer);
+    assert!(
+        !footer.canonical_json().contains("placement"),
+        "the footer canonical form stays byte-identical"
+    );
 }
 
 #[test]

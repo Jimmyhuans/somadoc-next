@@ -333,6 +333,25 @@ impl FootnoteNumbering {
     }
 }
 
+/// Where a note is printed: the page footnote area or a margin column.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FootnotePlacement {
+    /// The historical page-bottom footnote area.
+    #[default]
+    Footer,
+    /// The right-hand margin column reserved by `footnote.margin-width`.
+    Margin,
+}
+
+impl FootnotePlacement {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Footer => "footer",
+            Self::Margin => "margin",
+        }
+    }
+}
+
 /// Table of contents settings. Entries come from the document headings; the
 /// layout knows the page numbers, so the template only chooses depth and title.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -476,9 +495,23 @@ pub struct CoverSpec {
 }
 
 /// Footnote settings.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FootnoteSpec {
     pub numbering: FootnoteNumbering,
+    /// Page-bottom area (default) or the margin column (ADR-0163).
+    pub placement: FootnotePlacement,
+    /// Width of the right-hand margin column when `placement: margin`.
+    pub margin_width: LengthSpec,
+}
+
+impl Default for FootnoteSpec {
+    fn default() -> Self {
+        Self {
+            numbering: FootnoteNumbering::Document,
+            placement: FootnotePlacement::Footer,
+            margin_width: LengthSpec::zero(),
+        }
+    }
 }
 
 /// Table rule thicknesses. Zero draws no rule at that boundary.
@@ -1407,7 +1440,7 @@ fn parse_toc(value: &Value, path: &str) -> Result<TocSpec, TemplateError> {
 
 fn parse_footnote(value: &Value, path: &str) -> Result<FootnoteSpec, TemplateError> {
     let fields = Fields::new(value, path)?;
-    fields.reject_unknown(&["numbering"])?;
+    fields.reject_unknown(&["numbering", "placement", "margin-width"])?;
     let numbering = match fields.optional_str("numbering")?.as_deref() {
         None | Some("document") => FootnoteNumbering::Document,
         Some("page") => FootnoteNumbering::Page,
@@ -1416,7 +1449,32 @@ fn parse_footnote(value: &Value, path: &str) -> Result<FootnoteSpec, TemplateErr
             return Err(fields.error("footnote numbering must be document, page, or section"))
         }
     };
-    Ok(FootnoteSpec { numbering })
+    let placement = match fields.optional_str("placement")?.as_deref() {
+        None | Some("footer") => FootnotePlacement::Footer,
+        Some("margin") => FootnotePlacement::Margin,
+        Some(_) => return Err(fields.error("footnote placement must be footer or margin")),
+    };
+    let margin_width = match fields.optional("margin-width") {
+        Some(value) => parse_length(value, "footnote.margin-width")?,
+        None => LengthSpec::zero(),
+    };
+    if margin_width.value.num() < 0 {
+        return Err(fields.error("footnote margin-width must not be negative"));
+    }
+    match placement {
+        FootnotePlacement::Margin if margin_width.value == Rational::ZERO => {
+            return Err(fields.error("footnote margin placement needs a positive margin-width"))
+        }
+        FootnotePlacement::Footer if margin_width.value != Rational::ZERO => {
+            return Err(fields.error("footnote margin-width requires placement: margin"))
+        }
+        _ => {}
+    }
+    Ok(FootnoteSpec {
+        numbering,
+        placement,
+        margin_width,
+    })
 }
 
 fn parse_layout(value: &Value, path: &str) -> Result<LayoutMode, TemplateError> {

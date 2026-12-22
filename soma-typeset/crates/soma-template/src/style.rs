@@ -344,6 +344,8 @@ pub struct StyledDoc {
     table: StyleTable,
     page: ResolvedPage,
     footnote: crate::template::FootnoteNumbering,
+    footnote_placement: crate::template::FootnotePlacement,
+    footnote_margin_width: Width,
     table_rules: TableRules,
     table_width: crate::template::TableWidth,
     figure: crate::template::FigureSpec,
@@ -431,6 +433,16 @@ impl StyledDoc {
 
     pub fn footnote_numbering(&self) -> crate::template::FootnoteNumbering {
         self.footnote
+    }
+
+    /// Where notes are printed: the page footnote area or the margin column.
+    pub fn footnote_placement(&self) -> crate::template::FootnotePlacement {
+        self.footnote_placement
+    }
+
+    /// Width of the margin-note column (`0` for footer placement).
+    pub fn footnote_margin_width(&self) -> Width {
+        self.footnote_margin_width
     }
 
     /// Table rules resolved from the template's `table` section.
@@ -720,6 +732,23 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         ));
     }
 
+    let footnote_margin_width = template
+        .footnote
+        .margin_width
+        .resolve(root.font_size, body_pt);
+    if matches!(
+        template.footnote.placement,
+        crate::template::FootnotePlacement::Margin
+    ) && (footnote_margin_width.0 <= 0 || footnote_margin_width.0 >= page.content_width().0)
+    {
+        return Err(TemplateError::new(
+            1,
+            1,
+            "footnote.margin-width",
+            "footnote margin-width must be positive and leave a text measure",
+        ));
+    }
+
     let header_rule_style = |resolver: &mut Resolver<'_>, color: Option<u32>| -> StyleId {
         resolver.table.intern(ComputedStyle {
             color: color.or(root.color),
@@ -907,6 +936,8 @@ pub fn resolve(doc: &Document, template: &Template) -> Result<StyledDoc, Templat
         table: resolver.table,
         page,
         footnote: template.footnote.numbering,
+        footnote_placement: template.footnote.placement,
+        footnote_margin_width,
         toc: template.toc.clone(),
         index: template.index.clone(),
         cover: template.cover.clone(),

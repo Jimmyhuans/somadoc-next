@@ -26,6 +26,7 @@ use crate::state::Studio;
 pub const SOURCE: &str = include_str!("../../../examples/book/welcome.md");
 pub const TEMPLATE: &str = include_str!("../../../examples/templates/plex.yaml");
 pub const NOVEL_TEMPLATE: &str = include_str!("../../../examples/templates/novel.yaml");
+pub const TUFTE_TEMPLATE: &str = include_str!("../../../examples/templates/tufte.yaml");
 pub const ENGINE: &str = include_str!("../../../examples/templates/proposal.engine");
 pub const METRICS: &[u8] = include_bytes!("../../../examples/templates/plex.smt");
 pub const NOVEL_METRICS: &[u8] = include_bytes!("../../../examples/templates/novel.smt");
@@ -46,6 +47,12 @@ pub const PRESETS: &[Preset] = &[
         id: "plex",
         label: "Plex（默认）",
         template: TEMPLATE,
+        metrics: METRICS,
+    },
+    Preset {
+        id: "tufte",
+        label: "Tufte（边注）",
+        template: TUFTE_TEMPLATE,
         metrics: METRICS,
     },
     Preset {

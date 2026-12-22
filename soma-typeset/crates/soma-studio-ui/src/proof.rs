@@ -339,7 +339,12 @@ fn overlay_html(page: &soma_layout::Page, layout: &soma_layout::PagedLayout) -> 
         em(content_height)
     ));
 
-    let footnote_top = (content_height - page.footnote_height.0).max(0);
+    let margin_notes = layout.footnote_placement == soma_template::FootnotePlacement::Margin;
+    let footnote_top = if margin_notes {
+        0
+    } else {
+        (content_height - page.footnote_height.0).max(0)
+    };
     for (block_index, block) in page.blocks.iter().enumerate() {
         append_block_overlay(&mut html, layout, block, block_index, 0);
     }

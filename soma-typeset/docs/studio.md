@@ -166,10 +166,10 @@ static assets under `/fonts/`.
 ### Template presets and the editor
 
 The tab bar carries a template picker left of the rebuild button. It lists the
-built-in `Plex（默认）` and `长文 / 小说（宋体）` designs, the project template
-in server mode, and every saved custom template. Choosing a preset swaps the
-YAML, the matching `.smt` metrics table and the body face, then rebuilds; the
-proof and the PDF therefore always agree.
+built-in `Plex（默认）`, `Tufte（边注）` and `长文 / 小说（宋体）` designs,
+the project template in server mode, and every saved custom template. Choosing a
+preset swaps the YAML, the matching `.smt` metrics table and the body face, then
+rebuilds; the proof and the PDF therefore always agree.
 
 The sidebar 「模板 YAML」 page is editable. The textarea is the live template;
 「应用并重排」 reparses and lays out, and 「另存为自定义模板」 stores the YAML
