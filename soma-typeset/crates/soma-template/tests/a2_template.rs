@@ -854,9 +854,9 @@ fn plex_reference_template_matches_the_pandoc_design() {
 
     // ADR-0091: mdBook's Rust palette.
     use soma_core::SyntaxClass;
-    assert_eq!(template.syntax.color(SyntaxClass::Comment), Some(0x575757));
+    assert_eq!(template.syntax.color(SyntaxClass::Comment), Some(0x484848));
     assert_eq!(template.syntax.color(SyntaxClass::Keyword), Some(0x9d00ec));
-    assert_eq!(template.syntax.color(SyntaxClass::String), Some(0x008200));
+    assert_eq!(template.syntax.color(SyntaxClass::String), Some(0x006400));
     assert_eq!(template.syntax.color(SyntaxClass::Function), Some(0x0030f2));
 }
 

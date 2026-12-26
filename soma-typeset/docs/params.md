@@ -329,10 +329,10 @@ pub struct ParamError {
 
 ```json
 {
-  "modelVersion": 9,
+  "modelVersion": 10,
   "preset": "default-v1",
   "metricsVersion": 2,
-  "rulesVersion": 10,
+  "rulesVersion": 11,
   "paramHash": "9f2c..."
 }
 ```
@@ -504,9 +504,12 @@ pub struct EvalParams {
 > 短行阈值都与 `default-v1` 相同，便于对照。`book-v1`（ADR-0106）在
 > `publish-v1` 上只把 `short_last_threshold` 提到 3em，用于中文书籍样张；
 > 自 ADR-0112 起同一个短行项也计非末行的孤字行。
-> `model_version = 9` 对应 ADR-0153（`BoundaryRole::CjkGap` 与
+> `model_version = 10` 对应 ADR-0164（代码框按源行可分页，段首段尾至少保留两行，
+> 左对齐末行也计短行代价）；9 对应 ADR-0153（`BoundaryRole::CjkGap` 与
 > `costs.cjk_gap = 2000`：按行要求的 CJK gap 张开量平方计价）。
-> `rules_version = 10` 对应 ADR-0145（全角标点与半角直引号/括号混排时按全角预算，空白侧不足目标时补固定宽度）；
+> `rules_version = 11` 对应 ADR-0164（CJK 词内断点大表扩充到 jieba 频次 ≥150 并加入种子词，
+> 词内断点惩罚提高到 600）；
+> 10 对应 ADR-0145（全角标点与半角直引号/括号混排时按全角预算，空白侧不足目标时补固定宽度）；
 > 9 对应 ADR-0142（引号/括号配对标点按内外侧定目标：内侧 1/16em、外侧 1/3em）；
 > 8 对应 ADR-0140（标点侧空方向）；
 > 7 对应 ADR-0139（标点–文字边界按固定目标墨距全局收紧）；
@@ -569,7 +572,7 @@ pub struct EvalParams {
 | `pair_cap` | 500‰ / 125‰ | 0..=1000‰ | 单个 pair 的最大收紧量 |
 | `punct_shrink` | 1/8em / 1/16em | 0..=1em | 超宽行的标点应急 shrink 上限 |
 | `punct_min_gap` | 1/16em / 1/32em | 0..=1em | shrink 后保留的最小墨距 |
-| `cjk_word_break` | 250 | 0..=1e4 | 常用词内部断点的 penalty（软约束） |
+| `cjk_word_break` | 600 | 0..=1e4 | 常用词内部断点的 penalty（软约束，ADR-0164） |
 | `paren_group_break` | 200 | 0..=1e4 | ≤16 atoms 括号组内部断点 |
 | `mixed_term_break` | 300 | 0..=1e4 | 短全大写缩写 + 中文词的 Space 边界 |
 

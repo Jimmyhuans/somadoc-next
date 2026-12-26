@@ -53,12 +53,66 @@ fn push_item(out: &mut Vec<VItem>, index: usize, item: &FlowItem, params: Vertic
             can_break: !item.keep_with_next,
             master: item.master,
             table: item.table,
+            start_reserve: Width::ZERO,
+            end_reserve: Width::ZERO,
         });
         return;
     }
 
     let last = item.parts.len() - 1;
+    let code = item.code.as_ref();
+    let badge_overhead = code
+        .and_then(|code| code.badge.as_ref())
+        .map(|badge| Width(badge.height.0 + badge.gap.0))
+        .unwrap_or(Width::ZERO);
     for (part_index, part) in item.parts.iter().enumerate() {
+        if let Some(code) = code {
+            let is_last = part_index == last;
+            let mut height = part.height;
+            if part_index == 0 {
+                height = height + code.frame.width + code.pad_top + code.label_overhead;
+            }
+            if is_last {
+                height = height + code.pad_bottom + code.frame.width;
+            }
+            let start_reserve = if part_index == 0 {
+                Width::ZERO
+            } else {
+                Width(code.frame.width.0 + code.pad_top.0 + badge_overhead.0)
+            };
+            let end_reserve = if is_last {
+                Width::ZERO
+            } else {
+                Width(code.pad_bottom.0 + code.frame.width.0)
+            };
+            out.push(VItem {
+                item: index,
+                part: part_index,
+                height,
+                before: if part_index == 0 {
+                    item.before
+                } else {
+                    Glue::ZERO
+                },
+                after: if is_last { item.after } else { Glue::ZERO },
+                notes: part.notes.clone(),
+                penalty: 0,
+                // A page break inside a code listing keeps at least two
+                // visual lines on each side, so a fragment never opens or
+                // closes a page with a lone code line (ADR-0164). The end of
+                // the listing itself may always end a page.
+                can_break: if is_last {
+                    !item.keep_with_next
+                } else {
+                    part.breakable && part_index > 0 && last - part_index >= 2
+                },
+                master: item.master,
+                table: None,
+                start_reserve,
+                end_reserve,
+            });
+            continue;
+        }
         let mut penalty = 0i64;
         match item.table {
             // A table band starting at row zero that ends on the page leaves
@@ -98,6 +152,19 @@ fn push_item(out: &mut Vec<VItem>, index: usize, item: &FlowItem, params: Vertic
             item.table,
             Some(table) if table.header_rows > 0 && part_index == 0 && last > 0
         );
+        let mut can_break = !header_alone && !(part_index == last && item.keep_with_next);
+        // Template `orphan-lines` / `widow-lines` are hard constraints for a
+        // paragraph's line parts: a two-line paragraph stays together, and a
+        // longer one never leaves one line at either page edge when another
+        // break is available. Pathological pages still fall back to greedy.
+        if item.table.is_none() && last > 0 && part_index < last {
+            if part_index + 1 < usize::from(item.orphan_lines) {
+                can_break = false;
+            }
+            if last - part_index < usize::from(item.widow_lines) {
+                can_break = false;
+            }
+        }
         out.push(VItem {
             item: index,
             part: part_index,
@@ -114,12 +181,14 @@ fn push_item(out: &mut Vec<VItem>, index: usize, item: &FlowItem, params: Vertic
             },
             notes: part.notes.clone(),
             penalty,
-            can_break: !header_alone && !(part_index == last && item.keep_with_next),
+            can_break,
             master: item.master,
             table: item.table.map(|mut table| {
                 table.row = part.row;
                 table
             }),
+            start_reserve: Width::ZERO,
+            end_reserve: Width::ZERO,
         });
     }
 }
@@ -132,7 +201,9 @@ pub(crate) fn header_reserve(item: &VItem) -> Width {
         // prints the "续表" marker above it. A table without a header still
         // gets the marker.
         Some(table) if table.row > 0 => Width(table.header_height.0 + table.continuation_height.0),
-        _ => Width::ZERO,
+        Some(_) => Width::ZERO,
+        // A code continuation page starts with its badge and frame top.
+        None => item.start_reserve,
     }
 }
 
@@ -222,7 +293,8 @@ fn place_segment(
                     }
                 }
             }
-            let total = used + note_height_of(&seen, notes).0 as i64;
+            let total =
+                used + items[j].end_reserve.0 as i64 + note_height_of(&seen, notes).0 as i64;
             let capacity_units = capacity.0 as i64;
             let excess = total - capacity_units;
             let single = j == i;
@@ -244,7 +316,7 @@ fn place_segment(
 
             let can_break = j + 1 == end || item.can_break;
             let margin_ok = if margin && !single {
-                let free = (capacity_units - used).max(0);
+                let free = (capacity_units - used - items[j].end_reserve.0 as i64).max(0);
                 let delta = free.min(stretch);
                 margin_fits(&margin_anchors, delta, stretch, notes, capacity_units)
             } else {
@@ -413,7 +485,7 @@ pub(crate) fn place_greedy(
                 + item.before.width.0 as i64
                 + item.height.0 as i64
                 + item.after.width.0 as i64;
-            if next > limit {
+            if next + item.end_reserve.0 as i64 > limit {
                 ends.push(i);
                 page_index += 1;
                 page_start = i;
@@ -697,7 +769,9 @@ fn greedy_margin(
                 + item.before.width.0 as i64
                 + item.height.0 as i64
                 + item.after.width.0 as i64;
-            if next > limit || !margin_fits_slice(items, page_start, index + 1, capacity, notes) {
+            if next + item.end_reserve.0 as i64 > limit
+                || !margin_fits_slice(items, page_start, index + 1, capacity, notes)
+            {
                 ends.push(index);
                 page_start = index;
                 used = header_reserve(item).0 as i64
@@ -760,7 +834,7 @@ fn margin_fits_slice(
             }
         }
     }
-    let free = (capacity_units - used).max(0);
+    let free = (capacity_units - used - items[end.saturating_sub(1)].end_reserve.0 as i64).max(0);
     let delta = free.min(stretch);
     margin_fits(&anchors, delta, stretch, notes, capacity_units)
 }
@@ -797,7 +871,9 @@ pub(crate) fn score_pages(
             height if height > 0 => height as i64,
             _ => (capacity.0 as i64 / 40).max(1),
         };
-        let natural = used + page_note_height(previous, end, items, notes).0 as i64;
+        let natural = used
+            + items[end.saturating_sub(1)].end_reserve.0 as i64
+            + page_note_height(previous, end, items, notes).0 as i64;
         let mut cost = params.page_weight;
         if index != last {
             let ends_table = match items.get(end.saturating_sub(1)).and_then(|item| item.table) {
@@ -880,8 +956,12 @@ pub(crate) fn assemble_page_blocks(
 
     let (natural, stretch) = page_fill(&vertical[start..end]);
     // A repeated header sits above the block stream, so it is not part of the
-    // natural fill; subtract it here or the stretch would overshoot the box.
-    let free = (capacity.0 - note_height.0 - reserve.0 - natural.0).max(0) as i64;
+    // natural fill; a code fragment cut before its last line also needs the
+    // closed-frame footer at the page bottom. Subtract both here or the
+    // stretch would overshoot the box.
+    let footer_reserve = vertical[end - 1].end_reserve;
+    let free =
+        (capacity.0 - note_height.0 - reserve.0 - footer_reserve.0 - natural.0).max(0) as i64;
     let delta = free.min(stretch);
     let mut cumulative = 0i64;
 
@@ -897,6 +977,21 @@ pub(crate) fn assemble_page_blocks(
         let y = used;
 
         if item.parts.is_empty() {
+            // A thematic break pushed to the top of a page would sit right
+            // under the running-head rule and read as a double line. The
+            // break is already attached to the following block with
+            // keep-with-next; at a page top it has nothing to separate and is
+            // dropped (ADR-0164).
+            if index == start
+                && item.keep_with_next
+                && item
+                    .blocks
+                    .first()
+                    .is_some_and(|block| block.kind == BoxKind::Rule)
+            {
+                index += 1;
+                continue;
+            }
             for block in &item.blocks {
                 let mut placed = block.clone();
                 placed.y = placed.y + y;
@@ -967,6 +1062,134 @@ pub(crate) fn assemble_page_blocks(
                         }
                     }
                 }
+            }
+            index = run;
+            continue;
+        }
+
+        // A code listing is a sequence of visual line parts with its frame
+        // and padding rebuilt around each page fragment. Every fragment is a
+        // closed panel: top rule, bottom rule and gutter, with the language
+        // label on the first fragment and the `（续）` badge on later ones. The
+        // template block keeps the original line geometry; only y positions
+        // and the slice of lines change (ADR-0164).
+        if let Some(code) = item.code.as_ref() {
+            let template = &item.blocks[0];
+            let first_part = vertical[index].part;
+            let fragment_top = y;
+            // A continuation fragment that opens a page begins below the top
+            // rule, padding and badge reserved by `header_reserve`. The top
+            // rule itself is drawn at the fragment top, so only the page-fill
+            // accounting takes the reserve here.
+            if index == start && first_part > 0 && reserve.0 > 0 {
+                used = used + reserve;
+            }
+            let mut run = index;
+            while run < end && vertical[run].item == item_index {
+                if run > index {
+                    let plus = vertical[run].before.plus.0 as i64;
+                    used = used + vertical[run].before.width;
+                    used = used + Width(stretch_share(delta, stretch, cumulative, plus));
+                    cumulative += plus;
+                }
+                used = used + vertical[run].height;
+                let plus = vertical[run].after.plus.0 as i64;
+                used = used + Width(stretch_share(delta, stretch, cumulative, plus));
+                cumulative += plus;
+                used = used + vertical[run].after.width;
+                run += 1;
+            }
+            let last_part = vertical[run - 1].part;
+            let is_continuation = first_part > 0;
+            let label_lines = code.label_lines as usize;
+            let badge_overhead = code
+                .badge
+                .as_ref()
+                .map(|badge| Width(badge.height.0 + badge.gap.0))
+                .unwrap_or(Width::ZERO);
+            let mut lines = Vec::new();
+            if is_continuation {
+                if let Some(badge) = &code.badge {
+                    let mut line = badge.line.clone();
+                    line.y = code.pad_top;
+                    lines.push(line);
+                }
+            } else {
+                for line_index in 0..label_lines.min(template.lines.len()) {
+                    let mut line = template.lines[line_index].clone();
+                    line.y = code.pad_top;
+                    lines.push(line);
+                }
+            }
+            let mut content_y = code.pad_top
+                + if is_continuation {
+                    badge_overhead
+                } else {
+                    code.label_overhead
+                };
+            for part in first_part..=last_part {
+                let Some(placed) = template.lines.get(label_lines + part) else {
+                    continue;
+                };
+                let mut line = placed.clone();
+                line.y = content_y;
+                content_y = content_y
+                    + code
+                        .line_heights
+                        .get(part)
+                        .copied()
+                        .unwrap_or(placed.line.height);
+                lines.push(line);
+            }
+            let block_height = content_y + code.pad_bottom;
+            let mut block = template.clone();
+            block.y = fragment_top + code.frame.code_y;
+            block.height = block_height;
+            block.lines = lines;
+            block.marks = Vec::new();
+            block.line_offset = first_part as u32;
+            block.lines_total = code.line_heights.len() as u32;
+            blocks.push(block);
+            if code.frame.width.0 > 0 {
+                let node = template.node;
+                let frame = code.frame;
+                let mut top = table_rule(
+                    node,
+                    frame.style,
+                    frame.inset_left,
+                    Width::ZERO,
+                    frame.panel_width,
+                    frame.width,
+                );
+                top.y = top.y + fragment_top;
+                blocks.push(top);
+                let mut bottom = table_rule(
+                    node,
+                    frame.style,
+                    frame.inset_left,
+                    Width(frame.code_y.0 + block_height.0),
+                    frame.panel_width,
+                    frame.width,
+                );
+                bottom.y = bottom.y + fragment_top;
+                blocks.push(bottom);
+                if let Some(x) = frame.gutter_x {
+                    let mut gutter = table_rule(
+                        node,
+                        frame.style,
+                        x,
+                        frame.code_y,
+                        frame.width,
+                        block_height,
+                    );
+                    gutter.y = gutter.y + fragment_top;
+                    blocks.push(gutter);
+                }
+            }
+            // A fragment cut before the listing ends needs its bottom padding
+            // and rule, which the page DP already charged as `end_reserve`.
+            if vertical[run - 1].end_reserve.0 > 0 {
+                used = used + vertical[run - 1].end_reserve;
             }
             index = run;
             continue;
@@ -1068,6 +1291,8 @@ mod tests {
             can_break: !keep,
             master: 0,
             table: None,
+            start_reserve: Width::ZERO,
+            end_reserve: Width::ZERO,
         }
     }
 

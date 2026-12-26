@@ -263,7 +263,7 @@ pair_squeeze = clamp(gap - target, 0, cap)
 #### 全角标点空格与词级断点（ADR-0126）
 
 - 全角标点两侧的源文本空格变为**零宽 Normal 边界**：仍然可以断行，但不再显示 `space_width` 的空隙；全角标点与拉丁文本之间也不再加自动 CJK–Latin gap。半角标点后的空格保留（`word, next`）。
-- `soma-rules` 内置一份紧凑的 CJK word-internal bigram 表（约 9.7k 个 `u32`）。CJK–CJK 边界落在常用词内部时，`penalty = 250`；词边界仍为 0。它是软惩罚，窄栏仍可断。
+- `soma-rules` 内置一份紧凑的 CJK word-internal bigram 表（约 25.3k 个 `u32`，ADR-0164 起取 jieba 频次 ≥150 并加入种子词）。CJK–CJK 边界落在常用词内部时，`penalty = 600`；词边界仍为 0。它是软惩罚，窄栏仍可断。
 - 短括号组（≤16 atoms）内部边界 `penalty = 200`；短全大写缩写 + 中文词的 Space 边界 `penalty = 300`（`AI 系统`、`HTTP 请求`）。这些都不改变 DP 结构，只改 `Boundary.penalty`。
 
 ### 2.6 代价函数

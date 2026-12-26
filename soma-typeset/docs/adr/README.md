@@ -181,6 +181,7 @@ only).
 | [0161](0161-plex-running-head-and-folio.md) | Plex v4 adds a running title header and `{page} / {pages}` folio on continuation pages, with an `opening` master that suppresses the header on H1-opened pages; content box and page counts unchanged | Accepted |
 | [0162](0162-proposal-v2-tail-balance.md) | `proposal-v2` keeps v1's 8em tail window and drops `short_last_scale` from 2M to 1_500, so CJK word prices and full justified edges win instead of splitting `同一份`/`服务器`; shared CLI/Studio default | Accepted |
 | [0163](0163-margin-notes.md) | `footnote.placement: margin` puts footnote definitions in the right `margin-width` column of the content box, stacked beside their reference lines; pagination checks margin fit, footer stays the default, footer templates keep their hashes | Accepted |
+| [0164](0164-paginated-code-and-orphan-control.md) | Code panels split across pages at safe source-line boundaries with closed frames and `（续）`; wrapped code lines hang by their source indent; paragraph orphan/widow lines and page-top separators are enforced; CJK word table expands and its price rises to 600; `modelVersion` 10, `rulesVersion` 11 | Accepted |
 
 ## Rules
 

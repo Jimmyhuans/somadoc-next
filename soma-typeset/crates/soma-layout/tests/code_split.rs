@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{document, engine, metrics, styled, TIGHT};
+use common::{document, engine, metrics, paragraph, styled, TIGHT};
 use soma_doc::block::{CodeBlock, Heading};
 use soma_doc::node::NodeMeta;
 use soma_doc::Block;
@@ -298,4 +298,129 @@ fn a_tall_code_panel_splits_and_never_overflows() {
         }
     }
     assert!(panels >= 2, "the tall panel becomes several panels");
+}
+
+#[test]
+fn a_code_panel_splits_mid_page_at_a_source_boundary() {
+    let doc = document(vec![paragraph(&"中".repeat(180)), dense_code(20)]);
+    let styled = styled(&doc, NUMBERS);
+    let paged = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    assert!(
+        paged.page_count() >= 2,
+        "the listing continues on the next page"
+    );
+
+    let panels: Vec<_> = paged
+        .pages
+        .iter()
+        .flat_map(|page| page.blocks.iter())
+        .filter(|block| block.kind == BoxKind::Code)
+        .collect();
+    assert!(
+        panels.len() >= 2,
+        "a panel too tall for the rest of the page splits"
+    );
+    assert_eq!(panels[0].line_offset, 0);
+    assert!(panels[0].y.0 > 0, "the listing starts below the paragraph");
+    assert!(
+        panels[1].line_offset > 0,
+        "the next fragment is a continuation"
+    );
+
+    let first_page = &paged.pages[0];
+    let rules: Vec<_> = first_page
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BoxKind::TableRule)
+        .collect();
+    assert_eq!(rules.len(), 3, "the first fragment keeps its closed frame");
+    assert!(
+        rules
+            .iter()
+            .any(|rule| rule.y.0 == panels[0].y.0 + panels[0].height.0),
+        "the fragment closes with a bottom rule before the page ends"
+    );
+
+    let second_page = &paged.pages[1];
+    let second_rules: Vec<_> = second_page
+        .blocks
+        .iter()
+        .filter(|block| block.kind == BoxKind::TableRule)
+        .collect();
+    assert_eq!(second_rules.len(), 3, "the continuation has its own frame");
+    assert!(
+        second_rules.iter().any(|rule| rule.y.0 == 0),
+        "the continuation opens with a top rule at the page top"
+    );
+}
+
+#[test]
+fn a_code_fragment_keeps_at_least_two_code_lines() {
+    let doc = document(vec![dense_code(80)]);
+    let styled = styled(&doc, NUMBERS);
+    let paged = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let panels: Vec<_> = paged
+        .pages
+        .iter()
+        .flat_map(|page| page.blocks.iter())
+        .filter(|block| block.kind == BoxKind::Code)
+        .collect();
+    assert!(panels.len() >= 2);
+    for (index, panel) in panels.iter().enumerate() {
+        if panel.lines_total < 3 {
+            continue;
+        }
+        let next_offset = panels
+            .get(index + 1)
+            .map(|next| next.line_offset)
+            .filter(|offset| *offset > panel.line_offset)
+            .unwrap_or(panel.lines_total);
+        let lines = next_offset - panel.line_offset;
+        assert!(
+            lines >= 2,
+            "fragment {} of {} has only {lines} code line(s)",
+            index,
+            panels.len()
+        );
+    }
+}
+
+#[test]
+fn an_oversized_bracketed_function_falls_back_to_line_breaks() {
+    let mut value = String::from("fn giant() {\n");
+    for index in 0..60 {
+        value.push_str(&format!("    let value_{index} = {index};\n"));
+    }
+    value.push('}');
+    let doc = document(vec![Block::CodeBlock(CodeBlock::new(
+        NodeMeta::synthesized(),
+        Some(String::from("rust")),
+        value,
+    ))]);
+    let styled = styled(&doc, TIGHT);
+    let paged = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    assert!(paged.page_count() >= 2, "the function spans pages");
+    assert!(
+        paged.pages.iter().all(|page| !page.overflow),
+        "the fallback splits the oversized block instead of overflowing"
+    );
+    let mut found = 0usize;
+    for page in &paged.pages {
+        for block in page
+            .blocks
+            .iter()
+            .filter(|block| block.kind == BoxKind::Code)
+        {
+            for placed in &block.lines {
+                let mut text = String::new();
+                for atom in &placed.line.boxes {
+                    text.push_str(paged.text.atom_text(block.node, atom.atom));
+                }
+                if text.contains("value_") {
+                    found += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(found, 60, "every source line survives the fallback split");
 }

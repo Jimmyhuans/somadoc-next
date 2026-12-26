@@ -1,7 +1,28 @@
 # Changelog
 
-## Unreleased — 2026-12-12
+## Unreleased — 2026-12-27
 
+- Code panels now split across pages at safe source-line boundaries
+  (ADR-0164). `code_safe_breaks` tracks brackets, strings/triple quotes,
+  comments and Python indentation, so a page break stays at a top-level or
+  block boundary; an oversized bracket block falls back to source-line splits.
+  Each fragment rebuilds its closed top/bottom/gutter rules and continuation
+  fragments carry `（续）`; a fragment keeps at least two code lines. Wrapped
+  code continuation lines hang by their source indentation (minimum four
+  spaces, at most half the measure) instead of column zero.
+- Paragraph pagination honours template `orphan-lines` / `widow-lines` as
+  hard breakability constraints (default 2), so a two-line paragraph moves as a
+  unit and a longer one never leaves one line at a page edge. Thematic breaks
+  set `keep-with-next` in the reference templates and a keep-with-next rule at
+  a page top is dropped, removing the double rule under the running head.
+  Left-aligned ragged paragraphs now pay the same short-last-line cost as
+  justified ones.
+- The CJK word-internal bigram table is regenerated from jieba (frequency
+  >= 150) with lexical seeds `交付物`, `不变量`, `负向` (25,280 packed pairs);
+  `CJK_WORD_BREAK_PENALTY` rises from 250 to 600 so the DP prefers a word
+  boundary over an extra CJK gap. Plex/Tufte/Novel darken code comments,
+  strings, line numbers and labels. `modelVersion` 10 / `rulesVersion` 11;
+  Plex template canonical hash and length move with the colour/keep binding.
 - `footnote.placement: margin` puts footnotes in a right-hand margin column
   (ADR-0163). `footnote.margin-width` sets the column width; body blocks
   reserve it with `indent-right`, while tables, figures and code panels keep

@@ -76,9 +76,9 @@ table:
 # mdBook's Rust theme (`highlight.css`, ADR-0091): comments grey, keywords
 # purple, strings green, functions blue, numbers/types orange.
 syntax:
-  comment: "#575757"
+  comment: "#484848"
   keyword: "#9d00ec"
-  string: "#008200"
+  string: "#006400"
   number: "#b21e00"
   type: "#b21e00"
   function: "#0030f2"
@@ -314,7 +314,7 @@ styles:
       font-size: 7.5pt
       line-height: 1.2
       letter-spacing: 0
-      color: "#8a8a8a"
+      color: "#6b6b6b"
       align: left
 
   # Hairline rules around the listing: top, bottom, and the vertical rule
@@ -335,7 +335,7 @@ styles:
       font-size: 7.5pt
       line-height: 1.2
       letter-spacing: 0.08em
-      color: "#666666"
+      color: "#555555"
       weight: normal
       align: left
 
@@ -439,6 +439,7 @@ styles:
       color: "#333333"
       space-before: 0pt
       space-after: 14pt
+      keep-with-next: true
 
   # Running head (top of the page, inside the top margin) and folio.
   - selector:

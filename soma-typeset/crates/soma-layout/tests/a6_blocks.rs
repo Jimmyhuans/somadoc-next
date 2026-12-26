@@ -334,10 +334,54 @@ fn a_centred_code_panel_wraps_long_lines_and_keeps_text_left_aligned() {
         block.lines.len() > 1,
         "a long code line is re-broken at the panel width"
     );
-    for placed in &block.lines {
+    let style_id = styled.style_of(block.node).expect("code style id");
+    let hang = metrics().advance("    ", style_id);
+    assert_eq!(
+        block.lines[0].line.boxes[0].x, style.padding_left,
+        "the first line starts at the left padding"
+    );
+    for placed in &block.lines[1..] {
         assert_eq!(
-            placed.line.boxes[0].x, style.padding_left,
-            "each wrapped line starts at the left padding"
+            placed.line.boxes[0].x,
+            style.padding_left + hang,
+            "a wrapped code line hangs one indent step in"
+        );
+    }
+}
+
+#[test]
+fn wrapped_code_keeps_the_source_indentation() {
+    let long = "    def build_report(document: &Document, template: &Template, metrics: &dyn Metrics, engine: &BreakConfig) -> Result<LayoutResult, LayoutError> { let styled = resolve(document, template)?; layout(document, &styled, metrics, engine) }";
+    let doc = document(vec![Block::CodeBlock(CodeBlock::new(
+        NodeMeta::synthesized(),
+        Some("python".into()),
+        long,
+    ))]);
+    let styled = styled(&doc, CODE_CENTRED);
+    let layout = layout(&doc, &styled, &metrics(), &engine()).expect("layout");
+    let block = &layout.pages[0].blocks[0];
+    let style = styled
+        .style_of(block.node)
+        .and_then(|id| styled.table().get(id))
+        .expect("code style");
+    let style_id = styled.style_of(block.node).expect("code style id");
+    let hang = metrics().advance("    ", style_id);
+    assert!(block.lines.len() > 1, "the indented line wraps");
+    let first_text = block.lines[0]
+        .line
+        .boxes
+        .iter()
+        .find(|box_| layout.text.atom_text(block.node, box_.atom) != " ")
+        .expect("first non-space box");
+    assert_eq!(
+        first_text.x,
+        style.padding_left + hang,
+        "the source's four-space indent stays visible"
+    );
+    for placed in &block.lines[1..] {
+        assert_eq!(
+            placed.line.boxes[0].x, first_text.x,
+            "the wrapped line starts at the source indentation, not at column zero"
         );
     }
 }

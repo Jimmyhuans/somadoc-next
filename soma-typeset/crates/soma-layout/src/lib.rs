@@ -1452,6 +1452,9 @@ struct Part {
     notes: Vec<usize>,
     /// For table bands: the row index this part starts at. Zero elsewhere.
     row: u32,
+    /// Whether a page may break after this part. Code listings only allow
+    /// breaks at a source-line boundary (or every line in an oversized panel).
+    breakable: bool,
 }
 
 /// Table metadata carried by the flow item of a row group.
@@ -1483,6 +1486,7 @@ struct TableHeader {
 /// The "（续）" badge drawn in the top-right corner of a continued code
 /// panel. Its atoms live in the panel's own text entry; `height` and `gap` are
 /// the room it takes above the first code line of the continuation.
+#[derive(Clone)]
 struct CodeBadge {
     line: PlacedLine,
     height: Width,
@@ -1492,6 +1496,7 @@ struct CodeBadge {
 /// Geometry of a code listing's hairline frame. The rules are separate placed
 /// blocks; the code block itself starts below the top rule. `width` is zero
 /// when the template does not ask for rules.
+#[derive(Clone, Copy)]
 struct CodeFrame {
     style: StyleId,
     width: Width,
@@ -1501,6 +1506,23 @@ struct CodeFrame {
     code_y: Width,
     /// X position of the vertical rule after the line-number gutter.
     gutter_x: Option<Width>,
+}
+
+/// Geometry of one code listing split across pages: the frame, the pad, the
+/// optional language label (first page only), the `（续）` badge (continuation
+/// pages only), and the height of every visual code line. Page assembly uses
+/// this to rebuild a closed, framed fragment on every page (ADR-0164).
+struct CodeContext {
+    frame: CodeFrame,
+    pad_top: Width,
+    pad_bottom: Width,
+    /// Number of leading lines in the template block's `lines` that are the
+    /// language label (0 or 1); the remaining lines are code.
+    label_lines: u32,
+    /// Height of the label line plus the gap before the first code line.
+    label_overhead: Width,
+    badge: Option<CodeBadge>,
+    line_heights: Vec<Width>,
 }
 
 /// One laid-out table cell before row heights are resolved.
@@ -1841,6 +1863,295 @@ fn proportional_widths(natural: &[i32], measure: i32, floor: i32) -> Vec<i32> {
     widths
 }
 
+/// Whether a page may break after each source line of a code listing.
+///
+/// A break is safe when the line ends outside brackets, strings and block
+/// comments, and is not a backslash continuation. The scan is deliberately
+/// conservative: a wrong `false` only costs an opportunity, while a wrong
+/// `true` would split a statement in half (ADR-0164).
+fn code_safe_breaks(lines: &[&str], lang: Option<&str>) -> Vec<bool> {
+    let tag = lang.unwrap_or("").to_ascii_lowercase();
+    let rust = matches!(tag.as_str(), "rust" | "rs");
+    let python = matches!(tag.as_str(), "python" | "py");
+    let hash_only = matches!(
+        tag.as_str(),
+        "yaml"
+            | "yml"
+            | "toml"
+            | "bash"
+            | "sh"
+            | "shell"
+            | "zsh"
+            | "ruby"
+            | "rb"
+            | "perl"
+            | "makefile"
+            | "dockerfile"
+            | "conf"
+            | "ini"
+            | "properties"
+            | "powershell"
+            | "ps1"
+            | "r"
+    );
+    let c_like = matches!(
+        tag.as_str(),
+        "c" | "h"
+            | "cpp"
+            | "c++"
+            | "cc"
+            | "cxx"
+            | "hpp"
+            | "java"
+            | "js"
+            | "javascript"
+            | "jsx"
+            | "ts"
+            | "typescript"
+            | "tsx"
+            | "go"
+            | "golang"
+            | "swift"
+            | "kt"
+            | "kotlin"
+            | "cs"
+            | "csharp"
+            | "php"
+            | "json"
+            | "css"
+            | "scss"
+            | "less"
+            | "dart"
+            | "scala"
+            | "zig"
+            | "sol"
+            | "solidity"
+    );
+    let generic = !rust && !python && !hash_only && !c_like;
+    let slash_comments = c_like || rust || generic;
+    let hash_comments = python || hash_only || generic;
+    let block_comments = c_like || rust || generic;
+    let triple_quotes = python || generic;
+    let backticks = matches!(
+        tag.as_str(),
+        "js" | "javascript" | "jsx" | "ts" | "typescript" | "tsx" | "go" | "golang"
+    ) || generic;
+
+    // Python has no brackets around its blocks; a break is only safe at a
+    // top-level boundary (the next code line starts at column zero).
+    let indents: Vec<usize> = lines
+        .iter()
+        .map(|line| line.chars().take_while(|ch| ch.is_whitespace()).count())
+        .collect();
+    let mut next_code: Vec<Option<usize>> = vec![None; lines.len()];
+    if python {
+        let mut upcoming: Option<usize> = None;
+        for index in (0..lines.len()).rev() {
+            next_code[index] = upcoming;
+            let trimmed = lines[index].trim();
+            if !trimmed.is_empty() && !trimmed.starts_with('#') {
+                upcoming = Some(index);
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(lines.len());
+    let mut depth: i32 = 0;
+    let mut block_comment = false;
+    let mut quote: Option<char> = None;
+    let mut triple: Option<char> = None;
+    let mut in_backtick = false;
+    for (line_index, line) in lines.iter().enumerate() {
+        let chars: Vec<char> = line.chars().collect();
+        let mut comment_at = chars.len();
+        let mut i = 0usize;
+        while i < chars.len() {
+            let ch = chars[i];
+            let next = chars.get(i + 1).copied();
+            let next2 = chars.get(i + 2).copied();
+            if block_comment {
+                if ch == '*' && next == Some('/') {
+                    block_comment = false;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            if let Some(close) = triple {
+                if ch == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if ch == close && next == Some(close) && next2 == Some(close) {
+                    triple = None;
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            if in_backtick {
+                if ch == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if ch == '`' {
+                    in_backtick = false;
+                }
+                i += 1;
+                continue;
+            }
+            if let Some(close) = quote {
+                if ch == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if ch == close {
+                    quote = None;
+                }
+                i += 1;
+                continue;
+            }
+            if block_comments && ch == '/' && next == Some('*') {
+                block_comment = true;
+                i += 2;
+                continue;
+            }
+            if slash_comments && ch == '/' && next == Some('/') {
+                comment_at = i;
+                break;
+            }
+            if hash_comments && ch == '#' {
+                comment_at = i;
+                break;
+            }
+            if backticks && ch == '`' {
+                in_backtick = true;
+                i += 1;
+                continue;
+            }
+            if ch == '"' || ch == '\'' {
+                if ch == '\'' {
+                    // In Rust an apostrophe usually starts a lifetime (`'a`);
+                    // only a char literal has a closing apostrophe right
+                    // after its one character or escape. Elsewhere a lone
+                    // apostrophe in prose (YAML `it's`) is not a string.
+                    let char_literal =
+                        next == Some('\\') || (next.is_some() && next2 == Some('\''));
+                    if rust && !char_literal {
+                        i += 1;
+                        continue;
+                    }
+                    if !rust && !python && !c_like {
+                        let closes = chars.iter().enumerate().skip(i + 1).any(|(at, &c)| {
+                            c == '\'' && chars.get(at.wrapping_sub(1)).copied() != Some('\\')
+                        });
+                        if !closes {
+                            i += 1;
+                            continue;
+                        }
+                    }
+                }
+                if triple_quotes && next == Some(ch) && next2 == Some(ch) {
+                    triple = Some(ch);
+                    i += 3;
+                    continue;
+                }
+                quote = Some(ch);
+                i += 1;
+                continue;
+            }
+            match ch {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth = (depth - 1).max(0),
+                _ => {}
+            }
+            i += 1;
+        }
+        let continued = line.trim_end().ends_with('\\');
+        let mut safe = depth == 0
+            && !block_comment
+            && quote.is_none()
+            && triple.is_none()
+            && !in_backtick
+            && !continued;
+        if safe && python {
+            let logical = &chars[..comment_at.min(chars.len())];
+            let opens_block = logical
+                .iter()
+                .rev()
+                .find(|ch| !ch.is_whitespace())
+                .is_some_and(|ch| *ch == ':');
+            if opens_block {
+                safe = false;
+            }
+            if let Some(next) = next_code[line_index] {
+                if indents[next] > 0 {
+                    safe = false;
+                }
+            }
+        }
+        out.push(safe);
+    }
+    out
+}
+
+/// Turn source-line safe breaks into per-visual-line `breakable` flags.
+///
+/// A wrapped source line is never split unless that one line alone is taller
+/// than a page. When a bracket/string block would run past a page, the scan
+/// falls back to source-line boundaries so the listing still paginates
+/// instead of overflowing (ADR-0164).
+fn code_part_breaks(
+    safe: &[bool],
+    source_ends: &[usize],
+    heights: &[Width],
+    max_fragment: Width,
+) -> Vec<bool> {
+    let mut flags = vec![false; heights.len()];
+    if heights.is_empty() {
+        return flags;
+    }
+    let limit = max_fragment.0 as i64;
+    let last = heights.len() - 1;
+    let mut segment = 0i64;
+    let mut previous_end: Option<usize> = None;
+    let mut start = 0usize;
+    for (source, &raw_end) in source_ends.iter().enumerate() {
+        let end = raw_end.min(last);
+        let line_height: i64 = if start <= end {
+            heights[start..=end]
+                .iter()
+                .map(|height| height.0 as i64)
+                .sum()
+        } else {
+            0
+        };
+        if segment > 0 && segment + line_height > limit {
+            if let Some(previous) = previous_end {
+                flags[previous] = true;
+            }
+            segment = 0;
+        }
+        if line_height > limit {
+            for at in start..=end {
+                flags[at] = true;
+            }
+            segment = 0;
+        } else {
+            segment += line_height;
+        }
+        previous_end = Some(end);
+        if safe.get(source).copied().unwrap_or(false) {
+            flags[end] = true;
+            segment = 0;
+        }
+        start = end.saturating_add(1);
+    }
+    flags
+}
+
 fn table_rule(
     node: NodeId,
     style: StyleId,
@@ -1882,6 +2193,13 @@ struct FlowItem {
     footnotes: Vec<usize>,
     /// Empty for atomic blocks; one entry per line for splittable blocks.
     parts: Vec<Part>,
+    /// Minimum paragraph lines a page keeps at its bottom/top (template
+    /// `orphan-lines` / `widow-lines`, applied when the parts are lines).
+    orphan_lines: u8,
+    widow_lines: u8,
+    /// Set for a code listing whose visual lines are parts; page assembly
+    /// rebuilds its frame and continuation badge from this metadata.
+    code: Option<CodeContext>,
     /// Page master index in effect for this item (`0` is the default).
     master: usize,
     /// Set for table row groups; drives header repetition.
@@ -1912,6 +2230,12 @@ struct VItem {
     master: usize,
     /// Table metadata, copied from the flow item.
     table: Option<TableContext>,
+    /// Space reserved at the top of a page that starts with this item
+    /// (a continued code fragment's badge, padding and top rule).
+    start_reserve: Width,
+    /// Space reserved at the foot of a page that ends with this item
+    /// (a code fragment cut before the listing ends: padding and bottom rule).
+    end_reserve: Width,
 }
 
 struct NoteMap {
@@ -2257,21 +2581,11 @@ impl Builder<'_> {
                 }
                 Block::CodeBlock(node) => {
                     let style = self.style(node.meta.id, fallback);
-                    // A heading that must stay with this panel reduces the
-                    // first panel's budget. Without this, a full-page first
-                    // chunk can leave the heading alone at the foot of a page.
-                    let reserve = items
-                        .last()
-                        .filter(|item| item.keep_with_next)
-                        .map(|item| Width(item.height.0 + item.after.width.0))
-                        .unwrap_or(Width::ZERO);
-                    items.extend(self.code_items(
-                        node.meta.id,
-                        node.lang.as_deref(),
-                        &node.value,
-                        style,
-                        reserve,
-                    )?);
+                    if let Some(item) =
+                        self.code_item(node.meta.id, node.lang.as_deref(), &node.value, style)?
+                    {
+                        items.push(item);
+                    }
                 }
                 Block::Diagram(node) => {
                     let style = self.style(node.meta.id, fallback);
@@ -2940,6 +3254,7 @@ impl Builder<'_> {
                                     height: Width(row_top[end].0 - top.0),
                                     notes: Vec::new(),
                                     row: start as u32,
+                                    breakable: true,
                                 }
                             })
                             .collect()
@@ -2956,6 +3271,9 @@ impl Builder<'_> {
                         page_break_before: false,
                         forced_break: false,
                         section_start: false,
+                        orphan_lines: 0,
+                        widow_lines: 0,
+                        code: None,
                         footnotes: Vec::new(),
                         parts,
                         master: self.current_master,
@@ -3037,6 +3355,9 @@ impl Builder<'_> {
                         page_break_before: false,
                         forced_break: false,
                         section_start: false,
+                        orphan_lines: 0,
+                        widow_lines: 0,
+                        code: None,
                         footnotes: Vec::new(),
                         parts: Vec::new(),
                         master: self.current_master,
@@ -3052,6 +3373,9 @@ impl Builder<'_> {
                     page_break_before: false,
                     forced_break: true,
                     section_start: false,
+                    orphan_lines: 0,
+                    widow_lines: 0,
+                    code: None,
                     footnotes: Vec::new(),
                     parts: Vec::new(),
                     master: self.current_master,
@@ -3081,6 +3405,9 @@ impl Builder<'_> {
                                     page_break_before: false,
                                     forced_break: true,
                                     section_start: false,
+                                    orphan_lines: 0,
+                                    widow_lines: 0,
+                                    code: None,
                                     footnotes: Vec::new(),
                                     parts: Vec::new(),
                                     master: index,
@@ -3426,6 +3753,7 @@ impl Builder<'_> {
                 height: advance,
                 notes: Vec::new(),
                 row: 0,
+                breakable: true,
             });
             y = y + advance;
         }
@@ -3452,6 +3780,9 @@ impl Builder<'_> {
             page_break_before: computed.page_break_before,
             forced_break: false,
             section_start: false,
+            orphan_lines: computed.orphan_lines,
+            widow_lines: computed.widow_lines,
+            code: None,
             footnotes,
             parts,
             master: self.current_master,
@@ -3786,9 +4117,7 @@ impl Builder<'_> {
         value: &str,
         style_id: StyleId,
     ) -> Result<Option<FlowItem>, LayoutError> {
-        Ok(self
-            .code_panel(node, lang, value, style_id)?
-            .map(|(item, _, _)| item))
+        self.code_panel(node, lang, value, style_id)
     }
 
     /// Break one short label (`RUST`, `RUST（续）`) inside a code panel and
@@ -3842,7 +4171,7 @@ impl Builder<'_> {
         lang: Option<&str>,
         value: &str,
         style_id: StyleId,
-    ) -> Result<Option<(FlowItem, Option<CodeBadge>, CodeFrame)>, LayoutError> {
+    ) -> Result<Option<FlowItem>, LayoutError> {
         let computed = self.computed(style_id);
         let pad_top = computed.padding_top;
         let pad_bottom = computed.padding_bottom;
@@ -3859,7 +4188,8 @@ impl Builder<'_> {
         // a two-digit one line up on the same right edge.
         let line_numbers = computed.line_numbers;
         let number_style = self.styled.code_line_number_style();
-        let source_total = value.lines().count().max(1);
+        let source_lines: Vec<&str> = value.lines().collect();
+        let source_total = source_lines.len().max(1);
         let digits = source_total.to_string().len();
         let (number_area, gutter, number_gap) = if line_numbers {
             let widest = "9".repeat(digits);
@@ -3908,6 +4238,7 @@ impl Builder<'_> {
             },
         };
         let mut lines = Vec::new();
+        let mut label_lines = 0u32;
         let mut atoms: Vec<TextEntry> = Vec::new();
         let mut y = pad_top;
         let mut stage = FallbackStage::Normal;
@@ -3935,10 +4266,12 @@ impl Builder<'_> {
                         hang: 0,
                         line,
                     });
+                    label_lines = 1;
                     y = y + height + Width::from_em_frac(1, 4);
                 }
             }
         }
+        let label_overhead = Width((y.0 - pad_top.0).max(0));
 
         // Code lines wrap at the panel's inner width. A source line keeps its
         // own line when it fits; a long one is re-broken at spaces, so it can
@@ -3958,10 +4291,43 @@ impl Builder<'_> {
         };
 
         let mut first_visual: Vec<usize> = Vec::new();
-        for source_line in value.lines() {
+        let mut source_end_parts: Vec<usize> = Vec::with_capacity(source_lines.len());
+        let safe_breaks = code_safe_breaks(&source_lines, lang);
+        // A wrapped code line keeps its source indentation on continuation
+        // lines, and a top-level line gets one four-space step so the wrapped
+        // part never reads as a new statement (ADR-0164). The breaker's
+        // `hang` is a first-line outward indent, so using the inverse
+        // (`width - hang`, `hang`) makes the first line full width while
+        // continuation lines get `hang` less width; the boxes are then
+        // shifted right by `hang` after breaking.
+        let min_hang = self.metrics.advance("    ", style_id);
+        let max_hang = Width(((code_width.0 - 1).max(0)) / 2);
+        for source_line in &source_lines {
+            let source_line = *source_line;
             // The first visual line of each source line carries its number;
             // a wrapped continuation line leaves the gutter empty.
             first_visual.push(lines.len());
+            let leading_chars = source_line
+                .chars()
+                .take_while(|character| character.is_whitespace())
+                .count();
+            let lead_text: String = core::iter::repeat(' ').take(leading_chars).collect();
+            let lead_width = self.metrics.advance(&lead_text, style_id);
+            let hang_indent = if max_hang.0 > 0 {
+                Width(lead_width.0.max(min_hang.0).min(max_hang.0))
+            } else {
+                Width::ZERO
+            };
+            let line_wide = if hang_indent.0 > 0 {
+                ParagraphStyle {
+                    width: Width((code_width.0 - hang_indent.0).max(1)),
+                    first_indent: Width::ZERO,
+                    hang: hang_indent,
+                    ..wide
+                }
+            } else {
+                wide
+            };
             // Run the lexer for empty lines too: a block comment or a
             // multi-line string does not end because the author left a blank
             // line inside it.
@@ -3970,11 +4336,12 @@ impl Builder<'_> {
             } else {
                 Vec::new()
             };
-            let paragraph = match paragraph_from_code_line(source_line, wide, style_id) {
+            let paragraph = match paragraph_from_code_line(source_line, line_wide, style_id) {
                 Ok(paragraph) => paragraph,
                 Err(RuleError::EmptyText) => {
                     lines.push(empty_line(computed.line_height, y));
                     y = y + computed.line_height;
+                    source_end_parts.push(lines.len() - 1 - label_lines as usize);
                     continue;
                 }
             };
@@ -4019,7 +4386,7 @@ impl Builder<'_> {
                 line.end += base;
                 for placed in &mut line.boxes {
                     placed.atom += base;
-                    placed.x = Width(placed.x.0 + code_left.0);
+                    placed.x = Width(placed.x.0 + code_left.0 + hang_indent.0);
                 }
                 y = y + line.height;
                 lines.push(PlacedLine {
@@ -4028,6 +4395,7 @@ impl Builder<'_> {
                     line,
                 });
             }
+            source_end_parts.push(lines.len() - 1 - label_lines as usize);
         }
 
         if lines.is_empty() {
@@ -4088,6 +4456,13 @@ impl Builder<'_> {
             }
         }
         self.text.insert(node, atoms);
+        let label_start = label_lines as usize;
+        let line_heights: Vec<Width> = lines
+            .get(label_start..)
+            .unwrap_or(&[])
+            .iter()
+            .map(|placed| placed.line.height)
+            .collect();
         let panel_height = y + pad_bottom;
         let mut blocks = vec![PlacedBlock {
             node,
@@ -4135,167 +4510,59 @@ impl Builder<'_> {
             }
         }
         let height = Width(code_y.0 + panel_height.0 + rule_width.0);
-
-        Ok(Some((
-            FlowItem {
-                height,
-                before: self.before_glue(&computed),
-                after: self.after_glue(&computed),
-                keep_with_next: computed.keep_with_next,
-                page_break_before: computed.page_break_before,
-                forced_break: false,
-                section_start: false,
-                footnotes: Vec::new(),
-                parts: Vec::new(),
-                master: self.current_master,
-                table: None,
-                blocks,
-            },
-            badge,
+        let badge_estimate = Width(
+            self.computed(self.styled.code_continuation_style())
+                .line_height
+                .0
+                + Width::from_em_frac(1, 4).0,
+        );
+        let max_fragment = Width(
+            (self.page_height.0
+                - rule_width.0 * 2
+                - pad_top.0
+                - pad_bottom.0
+                - label_overhead.0.max(badge_estimate.0))
+            .max(computed.line_height.0.max(1) * 2),
+        );
+        let break_flags =
+            code_part_breaks(&safe_breaks, &source_end_parts, &line_heights, max_fragment);
+        let parts: Vec<Part> = line_heights
+            .iter()
+            .enumerate()
+            .map(|(index, height)| Part {
+                height: *height,
+                notes: Vec::new(),
+                row: 0,
+                breakable: break_flags.get(index).copied().unwrap_or(false),
+            })
+            .collect();
+        let context = CodeContext {
             frame,
-        )))
-    }
-
-    /// Split a code panel that is taller than one page into page-sized panels.
-    /// A code block that fits stays one atomic panel; only a block that cannot
-    /// fit any page is cut, so a normal panel is never orphaned.
-    fn code_items(
-        &mut self,
-        node: NodeId,
-        lang: Option<&str>,
-        value: &str,
-        style_id: StyleId,
-        reserve: Width,
-    ) -> Result<Vec<FlowItem>, LayoutError> {
-        let Some((item, badge, frame)) = self.code_panel(node, lang, value, style_id)? else {
-            return Ok(Vec::new());
+            pad_top,
+            pad_bottom,
+            label_lines,
+            label_overhead,
+            badge,
+            line_heights,
         };
-        let computed = self.computed(style_id);
-        let pad_top = computed.padding_top;
-        let pad_bottom = computed.padding_bottom;
-        // The frame rules sit above and below the panel; they come out of the
-        // page budget before the line slices are measured.
-        let frame_total = frame.width.0 * 2;
-        let page_budget = self.page_height.0;
-        let content_rest = (page_budget - frame_total - pad_top.0 - pad_bottom.0).max(1);
-        let available_first = (content_rest - reserve.0).max(computed.line_height.0.max(1));
-        if item.height.0 <= page_budget - reserve.0 {
-            return Ok(vec![item]);
-        }
-        // Every chunk after the first repeats the badge inside the panel, so
-        // its line and gap come out of that chunk's budget.
-        let badge_total = badge
-            .as_ref()
-            .map(|badge| badge.height.0 + badge.gap.0)
-            .unwrap_or(0);
-        let available_cont = (content_rest - badge_total).max(computed.line_height.0.max(1));
-        let mut block = item.blocks[0].clone();
-        let lines = core::mem::take(&mut block.lines);
-        if lines.is_empty() {
-            return Ok(vec![item]);
-        }
-        // The gap after the language label belongs to the first line's slice;
-        // using source-line y differences keeps it on the first panel only.
-        let mut effective = Vec::with_capacity(lines.len());
-        for index in 0..lines.len() {
-            let top = lines[index].y.0;
-            let bottom = if index + 1 < lines.len() {
-                lines[index + 1].y.0
-            } else {
-                block.height.0 - pad_bottom.0
-            };
-            effective.push((bottom - top).max(1));
-        }
-        let mut ranges = Vec::new();
-        let mut start = 0usize;
-        let mut used = 0i32;
-        for (index, height) in effective.iter().enumerate() {
-            let limit = if ranges.is_empty() {
-                available_first
-            } else {
-                available_cont
-            };
-            if index > start && used + *height > limit {
-                ranges.push((start, index));
-                start = index;
-                used = 0;
-            }
-            used += *height;
-        }
-        ranges.push((start, lines.len()));
 
-        let last_range = ranges.len() - 1;
-        let mut out = Vec::with_capacity(ranges.len());
-        for (range_index, (start, end)) in ranges.into_iter().enumerate() {
-            let mut chunk_lines = Vec::with_capacity(end - start + 1);
-            let mut y = 0i32;
-            if range_index > 0 {
-                if let Some(badge) = &badge {
-                    let mut line = badge.line.clone();
-                    line.y = pad_top;
-                    chunk_lines.push(line);
-                    y += badge.height.0 + badge.gap.0;
-                }
-            }
-            for index in start..end {
-                let mut line = lines[index].clone();
-                line.y = Width(pad_top.0 + y);
-                y += effective[index];
-                chunk_lines.push(line);
-            }
-            let height = Width(pad_top.0 + y + pad_bottom.0);
-            let mut chunk = block.clone();
-            chunk.lines = chunk_lines;
-            chunk.height = height;
-            let mut blocks = vec![chunk];
-            if frame.width.0 > 0 {
-                blocks.push(table_rule(
-                    node,
-                    frame.style,
-                    frame.inset_left,
-                    Width::ZERO,
-                    frame.panel_width,
-                    frame.width,
-                ));
-                blocks.push(table_rule(
-                    node,
-                    frame.style,
-                    frame.inset_left,
-                    Width(frame.code_y.0 + height.0),
-                    frame.panel_width,
-                    frame.width,
-                ));
-                if let Some(x) = frame.gutter_x {
-                    blocks.push(table_rule(
-                        node,
-                        frame.style,
-                        x,
-                        frame.code_y,
-                        frame.width,
-                        height,
-                    ));
-                }
-            }
-            out.push(FlowItem {
-                blocks,
-                height: Width(frame.code_y.0 + height.0 + frame.width.0),
-                before: item.before,
-                after: if range_index == last_range {
-                    item.after
-                } else {
-                    Glue::ZERO
-                },
-                keep_with_next: false,
-                page_break_before: range_index == 0 && item.page_break_before,
-                forced_break: false,
-                section_start: false,
-                footnotes: Vec::new(),
-                parts: Vec::new(),
-                master: item.master,
-                table: None,
-            });
-        }
-        Ok(out)
+        Ok(Some(FlowItem {
+            height,
+            before: self.before_glue(&computed),
+            after: self.after_glue(&computed),
+            keep_with_next: computed.keep_with_next,
+            page_break_before: computed.page_break_before,
+            forced_break: false,
+            section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: Some(context),
+            footnotes: Vec::new(),
+            parts,
+            master: self.current_master,
+            table: None,
+            blocks,
+        }))
     }
 
     fn object_item(
@@ -4408,6 +4675,9 @@ impl Builder<'_> {
             page_break_before: computed.page_break_before,
             forced_break: false,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master: self.current_master,
@@ -4746,6 +5016,9 @@ impl Builder<'_> {
             page_break_before: false,
             forced_break: false,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master,
@@ -4762,6 +5035,9 @@ impl Builder<'_> {
             page_break_before: false,
             forced_break: true,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master,
@@ -4991,6 +5267,9 @@ impl Builder<'_> {
             page_break_before: false,
             forced_break: true,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master: self.current_master,
@@ -5380,6 +5659,9 @@ impl Builder<'_> {
             page_break_before: computed.page_break_before,
             forced_break: false,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master: self.current_master,
@@ -5439,6 +5721,9 @@ impl Builder<'_> {
             page_break_before: computed.page_break_before,
             forced_break: false,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master: self.current_master,
@@ -5533,6 +5818,9 @@ impl Builder<'_> {
             page_break_before: computed.page_break_before,
             forced_break: false,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master: self.current_master,
@@ -5609,6 +5897,9 @@ impl Builder<'_> {
             page_break_before: computed.page_break_before,
             forced_break: false,
             section_start: false,
+            orphan_lines: 0,
+            widow_lines: 0,
+            code: None,
             footnotes: Vec::new(),
             parts: Vec::new(),
             master: self.current_master,
@@ -6934,5 +7225,50 @@ mod unit {
             assert_eq!(atom.compress_left, old.compress_left);
             assert_eq!(atom.compress_right, old.compress_right);
         }
+    }
+
+    #[test]
+    fn code_safe_breaks_stay_outside_brackets_strings_and_comments() {
+        let rust = [
+            "fn main() {",
+            "    let x = 1;",
+            "}",
+            "let y = call(",
+            "    first,",
+            "    second,",
+            ");",
+            "let text = \"multi",
+            "line\";",
+            "let after = 1;",
+        ];
+        assert_eq!(
+            code_safe_breaks(&rust, Some("rust")),
+            vec![false, false, true, false, false, false, true, false, true, true]
+        );
+
+        let python = [
+            "def f():",
+            "    \"\"\"doc",
+            "",
+            "    end\"\"\"",
+            "    return 1",
+            "",
+            "g()",
+        ];
+        assert_eq!(
+            code_safe_breaks(&python, Some("python")),
+            vec![false, false, false, false, true, true, true]
+        );
+    }
+
+    #[test]
+    fn code_part_breaks_falls_back_for_an_oversized_block() {
+        let safe = [false, false, false, false];
+        let source_ends = [0, 1, 2, 3];
+        let heights = [Width(100); 4];
+        let flags = code_part_breaks(&safe, &source_ends, &heights, Width(250));
+        assert!(flags[1], "the fallback breaks before the third line");
+        assert!(!flags[0], "the first fragment still needs two lines");
+        assert!(!flags[2], "the last line needs no break");
     }
 }

@@ -315,6 +315,7 @@ styles:
       color: "#333333"
       space-before: 0.8em
       space-after: 0.8em
+      keep-with-next: true
 
   # Contents and index use the body face at a slightly smaller size.
   - selector:

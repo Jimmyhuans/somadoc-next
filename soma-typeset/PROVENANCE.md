@@ -161,7 +161,8 @@ replaced by a versioned rule set with cited sources.
 `crates/soma-rules/src/cjk_word_bigrams.rs` stores sorted packed character
 pairs derived from the jieba dictionary distributed with OpenCC
 (`/usr/share/opencc/jieba_dict/jieba.dict.utf8`): words of 2–4 Han characters
-with frequency >= 500, plus the lexical seeds `一句话` and `决定权`. The source
+with frequency >= 150, plus the lexical seeds `一句话`, `决定权`, `交付物`,
+`不变量` and `负向`. The source
 word list is **not** shipped; only the pair table is. Jieba is distributed under
 the MIT licence; OpenCC is Apache-2.0. The table is a word-likeness signal, not
 an authoritative segmentation dictionary, and its break prices are

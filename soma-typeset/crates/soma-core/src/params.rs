@@ -131,9 +131,13 @@ impl ParamSet {
             // (ADR-0123). 4: short-line term on non-final lines (D115).
             // 8: left-aligned lines break ragged, so code wraps (ADR-0144).
             // 9: CJK/CJK gap opening is priced (ADR-0153).
-            model_version: 9,
+            // 10: code panels split across pages, paragraph orphan/widow
+            // lines are hard constraints, and left-aligned tails are priced
+            // (ADR-0164).
+            model_version: 10,
             // 10: narrow straight quotes/brackets get missing outside breath (ADR-0145).
-            rules_version: 10,
+            // 11: expanded CJK word bigrams and a stronger word-break price (ADR-0164).
+            rules_version: 11,
             metrics_version: 0,
             break_params: BreakParams {
                 tolerance: Permille(3000),
@@ -502,8 +506,8 @@ mod tests {
         );
         assert_eq!(publish.break_params.fallback, base.break_params.fallback);
         assert_eq!(
-            publish.rules_version, 10,
-            "ADR-0145 adds the missing breath around narrow marks"
+            publish.rules_version, 11,
+            "ADR-0164 expands the CJK word table and raises the word-break price"
         );
         publish.validate().expect("publish-v1 must be valid");
         assert_ne!(publish.param_hash(), base.param_hash());

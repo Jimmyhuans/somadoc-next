@@ -358,9 +358,10 @@ const WORD_BREAK_PENALTY: i32 = 3_000;
 const INTRUSIVE_BREAK_PENALTY: i32 = 8_000;
 /// A break inside a common CJK word. It is a soft price, not a forbidden
 /// boundary: a narrow measure may still split a word, but the DP prefers a
-/// word boundary when the choice exists. `250` is twenty-five line costs at the
-/// default `break_penalty` weight.
-const CJK_WORD_BREAK_PENALTY: i32 = 250;
+/// word boundary when the choice exists. `600` is sixty line costs at the
+/// default `break_penalty` weight, enough to outweigh the quadratic CJK gap
+/// charge of leaving one more character on the line (ADR-0164).
+const CJK_WORD_BREAK_PENALTY: i32 = 600;
 /// A break inside a short parenthetical group. Long groups keep only the
 /// ordinary rules; a short note should move as one unit.
 const PAREN_GROUP_BREAK_PENALTY: i32 = 200;

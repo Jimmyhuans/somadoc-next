@@ -994,8 +994,7 @@ impl<'a> Shaped<'a> {
                 }
                 emergency = true;
                 cost += costs.emergency.0 as i64;
-            } else if end_kind == LineEnd::ParagraphEnd && self.paragraph.style.align != Align::Left
-            {
+            } else if end_kind == LineEnd::ParagraphEnd {
                 short_score = short_line_cost(
                     effective,
                     costs.short_last_threshold.0 as i64,

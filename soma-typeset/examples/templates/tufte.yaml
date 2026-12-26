@@ -231,7 +231,7 @@ styles:
       font-size: 7.5pt
       line-height: 1.2
       letter-spacing: 0
-      color: "#8a8a8a"
+      color: "#6b6b6b"
       align: left
 
   - selector:
@@ -370,6 +370,7 @@ styles:
       indent-right: 57mm
       space-before: 1em
       space-after: 1em
+      keep-with-next: true
 
   # Notes sit in the right margin column, styled as small sans-serif notes;
   # their paragraphs fill the margin measure (50 mm minus the number gutter).
