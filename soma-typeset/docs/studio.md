@@ -89,6 +89,24 @@ standalone diagram as TikZ; see [`docs/diagrams.md`](diagrams.md). The Studio
 (unscaled) geometry, using the same template, metrics and `element: diagram`
 style as the proof (ADR-0103).
 
+## Shell and theme
+
+The shell follows the local infra-console design system: warm ink-black dark
+surface (`#100d0c` / `#151110` / `#1c1715`), neutral white/gray light canvas,
+signal orange (`#f74d20`) for primary actions and active marks, Space Grotesk
+(400/500/600) with CJK sans fallback and DM Mono (400/500) for code and meta.
+The brand faces are vendored under
+`crates/soma-studio-ui/ui-assets/fonts/` and Trunk copies them to
+`dist/ui-fonts/`; the proof still uses the document template fonts. The
+title-bar mark and favicon use the Somadoc project mark from huans.site
+(`site/assets/logos/somadoc-a.svg`): source lines feeding a page fold and a
+solid spine with the orange signal tick. Controls are
+6px, cards/panels 8px, badges 4px, and card surfaces use the same gradient
+hairline / sheen / glow recipe as infra-console. All colors and surface
+tokens live in `style/tokens.css`; `style/studio.css` contains no hex values.
+The theme is applied on `<html data-theme>` before first paint and persists in
+`localStorage['soma.theme']`.
+
 ## Views
 
 Every tab is built with its own frontend. Opening `notes.md`, `page.html` or

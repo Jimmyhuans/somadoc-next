@@ -69,8 +69,23 @@ pub fn Titlebar() -> impl IntoView {
             <div class="title-left">
                 <button class="icon-btn sidebar-toggle" title="切换侧栏" aria-label="切换侧栏"
                     on:click=move |_| { studio.sidebar_open.update(|open| *open = !*open); persist(studio); }>"◧"</button>
-                <span class="brand" aria-hidden="true">"S"</span>
-                <strong>"Soma Studio"</strong>
+                <span class="brand" aria-hidden="true">
+                    <svg viewBox="0 0 64 64" fill="none">
+                        <g stroke="currentColor" stroke-width="3">
+                            <line x1="6" y1="14" x2="24" y2="14"/>
+                            <line x1="6" y1="23" x2="20" y2="23"/>
+                            <line x1="6" y1="32" x2="26" y2="32"/>
+                            <line x1="6" y1="41" x2="18" y2="41"/>
+                        </g>
+                        <path d="M28 10 L40 26 L40 38 L28 54" stroke="currentColor" stroke-width="4"/>
+                        <rect x="46" y="12" width="12" height="40" fill="currentColor"/>
+                        <rect class="logo-signal" x="49" y="44" width="6" height="3"/>
+                    </svg>
+                </span>
+                <span class="brand-text">
+                    <strong>"Soma Studio"</strong>
+                    <span class="brand-sub">"Typeset / Layout / PDF"</span>
+                </span>
                 <span class="workspace-name" id="doc-title">{title}</span>
             </div>
             <button class="command" on:click=move |_| open_palette(studio) aria-label="搜索或运行命令">
@@ -86,7 +101,7 @@ pub fn Titlebar() -> impl IntoView {
                     on:click=move |_| state::set_mode(studio, Mode::Split)>"◫ 分栏"</button>
                 <button class="mini title-action" title=if studio.local { "导出当前文档第一张流程图为 TikZ（浏览器内）" } else { "导出当前文档第一张流程图为 TikZ（服务端）" } aria-label="导出 TikZ"
                     on:click=move |_| export_tikz(studio)>"⤴ TikZ"</button>
-                <button class="mini title-action" title=if studio.local { "导出 PDF（浏览器内）" } else { "导出 PDF（服务端）" } aria-label="导出 PDF"
+                <button class="mini title-action primary" title=if studio.local { "导出 PDF（浏览器内）" } else { "导出 PDF（服务端）" } aria-label="导出 PDF"
                     on:click=move |_| export_pdf(studio)>"⤓ PDF"</button>
                 <button class="icon-btn" title="切换主题" aria-label="切换主题"
                     on:click=move |_| toggle_theme(studio)>{move || if studio.theme.get() == "dark" { "☀" } else { "☾" }}</button>
@@ -159,6 +174,7 @@ pub fn Sidebar() -> impl IntoView {
                                 <button class="nav-item" class:active=active
                                     title=file.path.clone()
                                     on:click=move |_| open_file(studio, path.clone())>
+                                    {nav_icon("file")}
                                     <span class="nav-label">{file.name}</span>
                                 </button>
                             }
@@ -167,6 +183,7 @@ pub fn Sidebar() -> impl IntoView {
                     {studio.local.then(|| view! {
                         <button class="nav-item" title="从本地打开 md / html / tex / docx / pandoc json"
                             on:click=move |_| state::pick_file(studio)>
+                            {nav_icon("upload")}
                             <span class="nav-label">"打开本地文件…"</span>
                         </button>
                     })}
@@ -181,9 +198,10 @@ pub fn Sidebar() -> impl IntoView {
                         outline.into_iter().map(|entry| {
                             let page = entry.page.saturating_sub(1) as usize;
                             view! {
-                                <button class="nav-item" style=format!("padding-left:{}px", 8 + (entry.level.saturating_sub(1) as i32) * 9)
+                                <button class="nav-item" style=format!("padding-left:{}px", 12 + (entry.level.saturating_sub(1) as i32) * 10)
                                     title=format!("第 {} 页", entry.page)
                                     on:click=move |_| { go_to_page(studio, page); studio.mode.set(Mode::Proof); studio.aux.set(None); }>
+                                    {nav_icon("outline")}
                                     <span class="nav-label">{entry.text}</span>
                                     <span class="nav-meta">{entry.printed}</span>
                                 </button>
@@ -196,6 +214,7 @@ pub fn Sidebar() -> impl IntoView {
                     {Mode::ALL.into_iter().map(|mode| view! {
                         <button class="nav-item" class:active=move || { studio.mode.get() == mode && studio.aux.get().is_none() }
                             on:click=move |_| state::set_mode(studio, mode)>
+                            {nav_icon(mode_icon(mode))}
                             <span class="nav-label">{mode.label()}</span>
                         </button>
                     }).collect_view()}
@@ -204,6 +223,7 @@ pub fn Sidebar() -> impl IntoView {
                     <span class="nav-title">"模板与引擎"</span>
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::Template) }
                         on:click=move |_| studio.aux.set(Some(Aux::Template))>
+                        {nav_icon("template")}
                         <span class="nav-label">"模板 YAML"</span>
                         <span class="nav-meta">{move || {
                             let preset = studio.template_preset.get();
@@ -215,6 +235,7 @@ pub fn Sidebar() -> impl IntoView {
                     </button>
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::Engine) }
                         on:click=move |_| studio.aux.set(Some(Aux::Engine))>
+                        {nav_icon("engine")}
                         <span class="nav-label">"引擎参数"</span>
                         <span class="nav-meta">"read-only"</span>
                     </button>
@@ -223,18 +244,22 @@ pub fn Sidebar() -> impl IntoView {
                     <span class="nav-title">"诊断"</span>
                     <button class="nav-item" class:active=move || { studio.mode.get() == Mode::Verify && studio.aux.get().is_none() }
                         on:click=move |_| state::set_mode(studio, Mode::Verify)>
+                        {nav_icon("verify")}
                         <span class="nav-label">{if studio.local { "构建摘要" } else { "wasm vs native" }}</span>
                     </button>
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::Capabilities) }
                         on:click=move |_| studio.aux.set(Some(Aux::Capabilities))>
+                        {nav_icon("caps")}
                         <span class="nav-label">"能力矩阵"</span>
                     </button>
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::Fonts) }
                         on:click=move |_| studio.aux.set(Some(Aux::Fonts))>
+                        {nav_icon("fonts")}
                         <span class="nav-label">"字体"</span>
                     </button>
                     <button class="nav-item" class:active=move || { studio.aux.get() == Some(Aux::About) }
                         on:click=move |_| studio.aux.set(Some(Aux::About))>
+                        {nav_icon("about")}
                         <span class="nav-label">"关于"</span>
                     </button>
                 </div>
@@ -247,6 +272,50 @@ pub fn Sidebar() -> impl IntoView {
                 on:pointerdown=move |event: PointerEvent| begin_drag(event, DragKind::Sidebar, studio, drag)
                 on:dblclick=move |_| { studio.sidebar_width.set(default_sidebar_width()); persist(studio); }></div>
         </aside>
+    }
+}
+
+fn mode_icon(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Split => "split",
+        Mode::Source => "source",
+        Mode::Proof => "proof",
+        Mode::Inspect => "inspect",
+        Mode::Verify => "verify",
+    }
+}
+
+/// Small stroke icons in the infra-console idiom (16px, 1.8 stroke).
+fn nav_icon(kind: &'static str) -> impl IntoView {
+    let body = match kind {
+        "file" => {
+            r#"<path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4"/><path d="M9 12h6M9 16h4"/>"#
+        }
+        "upload" => r#"<path d="M12 16V5"/><path d="m7 10 5-5 5 5"/><path d="M5 20h14"/>"#,
+        "outline" => r#"<path d="M9 4 7 20M17 4l-2 16M4 9h16M3 15h16"/>"#,
+        "split" => r#"<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M12 4v16"/>"#,
+        "source" => r#"<path d="M4 6h16M4 10.5h12M4 15h16M4 19.5h9"/>"#,
+        "proof" => {
+            r#"<path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4"/><path d="M9 13h6M9 17h4"/>"#
+        }
+        "inspect" => r#"<path d="M5 20V10M10 20V5M15 20v-6M20 20H4"/>"#,
+        "verify" => {
+            r#"<path d="M12 3.5 19 6v5.5c0 4.6-3 7.7-7 9-4-1.3-7-4.4-7-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>"#
+        }
+        "template" => r#"<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><path d="M15 4.5v5M9 14.5v5"/>"#,
+        "engine" => r#"<path d="m5 8 4 4-4 4M12 17h6"/>"#,
+        "caps" => {
+            r#"<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>"#
+        }
+        "fonts" => r#"<path d="M5 20 11 4h2l6 16M8 14h8"/>"#,
+        "about" => r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.5h.01"/>"#,
+        _ => r#"<circle cx="12" cy="12" r="3"/>"#,
+    };
+    view! {
+        <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round" stroke-linejoin="round" inner_html=body></svg>
+        </span>
     }
 }
 
